@@ -7,7 +7,8 @@
     "node": ">=20.9.0"
   },
   "workspaces": [
-    "web"
+    "web",
+    "backend"
   ],
   "scripts": {
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
@@ -20,12 +21,16 @@
     "web:dev": "npm run dev -w web",
     "web:build": "npm run build -w web",
     "web:test": "npm run test -w web",
-    "typecheck": "npm run typecheck -w web",
+    "typecheck": "npm run typecheck -w web && npm run typecheck -w backend",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "web:lint": "npm run lint -w web",
     "web:e2e": "npm run test:e2e -w web",
-    "verify": "npm run api:lint && npm run typecheck && npm run web:lint && npm run web:test"
+    "verify": "npm run api:lint && npm run typecheck && npm run web:lint && npm run web:test && npm run be:boundaries && npm run be:test",
+    "be:dev": "npm run dev -w backend",
+    "be:test": "npm run test -w backend",
+    "be:migrate": "npm run migrate -w backend",
+    "be:boundaries": "npm run lint:boundaries -w backend"
   },
   "devDependencies": {
     "@redocly/cli": "^2.5.0",

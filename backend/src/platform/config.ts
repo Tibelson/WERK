@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+/**
+ * Configuration, validated once at boot. A missing or malformed value fails
+ * loudly here rather than as a confusing error on the first request.
+ */
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3001),
+  DATABASE_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
+  OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  // 'silent' is a real pino level and is what tests use.
+  LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  SMS_PROVIDER: z.enum(['fake']).default('fake'),
+  PUSH_PROVIDER: z.enum(['fake']).default('fake'),
+  IDENTITY_VERIFIER: z.enum(['mock']).default('mock'),
+});
+
+export type Config = z.infer<typeof schema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid configuration:\n${issues}`);
+  }
+  return parsed.data;
+}
+
+let cached: Config | null = null;
+
+export function config(): Config {
+  cached ??= loadConfig();
+  return cached;
+}
+
+/** Test helper: forget the cached config so a test can change the environment. */
+export function resetConfig(): void {
+  cached = null;
+}
