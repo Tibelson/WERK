@@ -30,7 +30,8 @@
     "be:dev": "npm run dev -w backend",
     "be:test": "npm run test -w backend",
     "be:migrate": "npm run migrate -w backend",
-    "be:boundaries": "npm run lint:boundaries -w backend"
+    "be:boundaries": "npm run lint:boundaries -w backend",
+    "api:proxy": "prism proxy openapi.yaml http://127.0.0.1:3001 -p 4020 --errors"
   },
   "devDependencies": {
     "@redocly/cli": "^2.5.0",

@@ -208,3 +208,28 @@ export function me(
     jobs_completed: stats?.jobs_completed ?? 0,
   };
 }
+
+/**
+ * A rating on the wire.
+ *
+ * Exists because returning the raw row sent `comment: null` where the contract
+ * promises a string — a prism proxy validation caught it. Nulls become absent
+ * fields here, which is what the contract actually describes.
+ */
+export function rating(r: {
+  agreement_id: string;
+  rater_id: string;
+  ratee_id: string;
+  stars: number;
+  comment: string | null;
+  created_at?: Date | string;
+}) {
+  return {
+    agreement_id: r.agreement_id,
+    rater_id: r.rater_id,
+    ratee_id: r.ratee_id,
+    stars: r.stars,
+    comment: r.comment ?? undefined,
+    created_at: iso(r.created_at) ?? undefined,
+  };
+}

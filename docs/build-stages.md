@@ -155,11 +155,31 @@ npm run be:test         # 30 tests against real Postgres
 npm run be:boundaries   # module boundary check
 ```
 
-## Stage 4 — Web on the real backend
+## Stage 4 — Web on the real backend ✅ done
 
-Point `NEXT_PUBLIC_API_BASE_URL` at port 3001 and run the `contract-checker`
-subagent. Any drift between client, backend and `openapi.yaml` is a bug in
-whichever one disagrees with the contract.
+`web/.env.local` points at `http://127.0.0.1:3001`. The full poster journey —
+sign in, post a job, see it listed — runs against the real backend and persists
+to PostgreSQL. `80.50` typed in the browser lands as `8050` integer pesewas.
+
+### How drift was found
+Rather than eyeballing the two sides, **prism ran as a validating proxy**
+(`prism proxy openapi.yaml http://127.0.0.1:3001 --errors`) and every real
+response was checked against the contract. 16 calls covering the whole
+lifecycle: **0 violations**.
+
+```bash
+npm run mock                 # prism MOCK on 4010 (serves the contract)
+npm run api:proxy            # prism PROXY on 4020 (validates the backend)
+```
+
+### Drift found and fixed
+| What | Fix |
+|---|---|
+| Backend returned `dev_code` that the contract never declared | Declared it on the 202, marked development-only; the server omits it when `NODE_ENV=production` |
+| Nobody could sign in — the sandbox sends no SMS and the web discarded the code | The code page shows it behind a development banner, double-guarded on `NODE_ENV` |
+| Web sign-in created a **worker**, so the first `POST /jobs` returned 403 | The poster dashboard now signs up as `poster`; `role` is honoured on first sign-up only |
+| `POST .../applications` and `.../ratings` returned **raw database rows**, sending `message: null` where the contract promises a string | Both routed through serializers; a `rating` serializer was added |
+| An e2e assertion scoped to the table passed on desktop and failed on a phone | Assertions filter to what is **visible**, since both views are in the DOM |
 
 ## Stage 5 — Android
 

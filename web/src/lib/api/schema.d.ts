@@ -1000,6 +1000,18 @@ export interface operations {
                          * @example 60
                          */
                         retry_after_seconds?: number;
+                        /**
+                         * @description **Development and demo only.** The server omits this field
+                         *     entirely when `NODE_ENV=production`.
+                         *
+                         *     It exists because the course runs against an SMS
+                         *     aggregator sandbox rather than a real short code, so there
+                         *     is otherwise no way to complete sign-in. Clients must
+                         *     treat it as absent and must never display it in a
+                         *     production build.
+                         * @example 123456
+                         */
+                        dev_code?: string;
                     };
                 };
             };

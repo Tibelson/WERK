@@ -233,7 +233,9 @@ export function createRoutes(providers: Providers): Router {
         });
         return;
       }
-      res.status(201).json(outcome.result);
+      // Through the serializer, never the raw row: the row carries
+      // `message: null`, which the contract types as a string.
+      res.status(201).json(s.application(outcome.result as jobs.Application));
     }),
   );
 
@@ -457,7 +459,7 @@ export function createRoutes(providers: Providers): Router {
         res.status(409).json({ error: { code: outcome.reason, message: 'Could not record the rating.', request_id: req.requestId } });
         return;
       }
-      res.status(201).json(outcome.result);
+      res.status(201).json(s.rating(outcome.result as Parameters<typeof s.rating>[0]));
     }),
   );
 

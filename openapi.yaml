@@ -90,6 +90,19 @@ paths:
                     type: integer
                     description: Wait this long before allowing a resend.
                     examples: [60]
+                  dev_code:
+                    type: string
+                    pattern: '^[0-9]{6}$'
+                    description: |
+                      **Development and demo only.** The server omits this field
+                      entirely when `NODE_ENV=production`.
+
+                      It exists because the course runs against an SMS
+                      aggregator sandbox rather than a real short code, so there
+                      is otherwise no way to complete sign-in. Clients must
+                      treat it as absent and must never display it in a
+                      production build.
+                    examples: ['123456']
         '400': { $ref: '#/components/responses/BadRequest' }
         '429': { $ref: '#/components/responses/RateLimited' }
 

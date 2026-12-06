@@ -19,7 +19,17 @@ import { normalizePhone } from '@/lib/phone';
  */
 
 const PENDING_PHONE = 'werk_pending_phone';
+const DEV_CODE = 'werk_dev_code';
 const PENDING_TTL_SECONDS = 10 * 60;
+
+/**
+ * This app is the **poster dashboard** (rules/web.md), so a first-time sign-in
+ * here creates a poster. Workers use the mobile apps or USSD.
+ *
+ * Without this the backend defaults new users to `worker`, and the very first
+ * thing a poster tries — posting a job — returns 403.
+ */
+const WEB_SIGNUP_ROLE = 'poster' as const;
 
 export type FormState = { error?: string; field?: string };
 
@@ -30,7 +40,7 @@ export async function requestOtp(_prev: FormState, formData: FormData): Promise<
     return { error: 'Enter a Ghana phone number, e.g. 024 123 4567', field: 'phone' };
   }
 
-  const { error, response } = await api.POST('/v1/auth/otp/request', { body: { phone } });
+  const { data, error, response } = await api.POST('/v1/auth/otp/request', { body: { phone } });
 
   if (error) {
     const apiError = asApiError(error);
@@ -41,13 +51,22 @@ export async function requestOtp(_prev: FormState, formData: FormData): Promise<
   }
 
   const jar = await cookies();
-  jar.set(PENDING_PHONE, phone, {
+  const cookieOpts = {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
     path: '/signin',
     maxAge: PENDING_TTL_SECONDS,
-  });
+  };
+  jar.set(PENDING_PHONE, phone, cookieOpts);
+
+  // The course runs against an SMS sandbox, so no real text arrives. The
+  // backend returns `dev_code` outside production only; carrying it through
+  // here is what makes the demo completable. Both guards must hold — the field
+  // is absent in production *and* we refuse to store it in a production build.
+  if (data?.dev_code && process.env.NODE_ENV !== 'production') {
+    jar.set(DEV_CODE, data.dev_code, cookieOpts);
+  }
 
   redirect('/signin/code');
 }
@@ -66,7 +85,9 @@ export async function verifyOtp(_prev: FormState, formData: FormData): Promise<F
   }
 
   const { data, error, response } = await api.POST('/v1/auth/otp/verify', {
-    body: { phone, code },
+    // `role` is honoured on first sign-up and ignored afterwards, so an
+    // existing worker signing in here keeps their role.
+    body: { phone, code, role: WEB_SIGNUP_ROLE },
   });
 
   if (error || !data) {
@@ -79,6 +100,7 @@ export async function verifyOtp(_prev: FormState, formData: FormData): Promise<F
 
   await setSession(data);
   jar.delete({ name: PENDING_PHONE, path: '/signin' });
+  jar.delete({ name: DEV_CODE, path: '/signin' });
   redirect('/jobs');
 }
 
@@ -86,4 +108,17 @@ export async function verifyOtp(_prev: FormState, formData: FormData): Promise<F
 export async function getPendingPhone(): Promise<string | null> {
   const jar = await cookies();
   return normalizePhone(jar.get(PENDING_PHONE)?.value ?? '');
+}
+
+/**
+ * The sandbox code, for the development banner only.
+ *
+ * Returns null in production regardless of what is in the cookie, so this can
+ * never leak into a real build even if something upstream misbehaves.
+ */
+export async function getDevCode(): Promise<string | null> {
+  if (process.env.NODE_ENV === 'production') return null;
+  const jar = await cookies();
+  const code = jar.get(DEV_CODE)?.value ?? '';
+  return /^[0-9]{6}$/.test(code) ? code : null;
 }
