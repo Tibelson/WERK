@@ -105,18 +105,55 @@ npm run api:types    # regenerate after every contract change
 **Done when:** the Playwright flow passes against the mock, first-load JS
 is under 200 KB, and `typecheck` + `lint` + `test` are green.
 
-## Stage 3 — Backend
+## Stage 3 — Backend 🟡 mostly done
 
-Modular monolith per ADR-001: five modules, each owning its tables.
-Express or NestJS — still open (`architecture.md` §3 allows either); decide at
-the start of this stage and record it if the reasoning is non-obvious.
+Modular monolith per ADR-001. Five modules, each owning its tables, behind an
+Express 5 HTTP channel. 30 tests pass against real PostgreSQL.
 
-- Migrations in `backend/migrations/` (append-only, numbered).
-- The five mandatory tests from `rules/testing.md`, especially the concurrent
-  slot check against a real Postgres.
-- `npm run lint:boundaries` (dependency-cruiser) wired into CI.
+| Check | Result |
+|---|---|
+| `npm run be:test` | **30 passing** (real Postgres, fake providers) |
+| `npm run be:boundaries` | 0 violations, 40 modules cruised |
+| `typecheck` | clean |
+| Server boots, `/health` | ok on :3001 |
 
-**Done when:** those five tests pass and the boundary lint is clean.
+### Decisions taken at this stage
+- **Express 5, not NestJS.** `architecture.md` §3 allows either. Express for the
+  same reason ADR-001 rejected microservices — lower overhead for a small team —
+  and because NestJS modules would not enforce table ownership anyway; that is
+  dependency-cruiser's job either way.
+- **node's `scrypt`, not argon2**, for OTP hashing. argon2 is a native build
+  that breaks on a teammate's machine, and a 6-digit code's real defence is the
+  short expiry plus the attempt cap, not the KDF.
+- **Migrations run at boot.** Removes a class of "works on my machine"; fine at
+  this scale.
+
+### Mandatory tests (`rules/testing.md`)
+| # | Test | State |
+|---|---|---|
+| 1 | Slot limit under concurrency | ✅ passing |
+| 2 | Idempotent sync | ✅ passing |
+| 3 | Offline apply → exactly one row | 🟡 **server half** passing; the client half needs Android/iOS (Stages 5–6) |
+| 4 | USSD screen ≤ 160 chars | ⬜ no USSD screens exist yet (Stage 7) |
+| 5 | Payment mismatch opens a report | ✅ passing |
+
+Both critical guarantees were verified **by breaking them**, not just by
+passing: removing `FOR UPDATE` lets 4 workers into 3 slots, and a planted
+cross-module import is caught as an error by the boundary rule.
+
+### Still open in Stage 3
+- **`POST /v1/sync` and `GET /v1/sync/changes`** — the batch channel the mobile
+  clients need. The idempotency machinery underneath it is built and tested;
+  the channel itself is not.
+- **`infra/seed/`** — seed data for the demo, referenced by `rules/testing.md`.
+- Cursor pagination on the list endpoints returns a single page.
+
+```bash
+npm run be:migrate      # apply migrations
+npm run be:dev          # backend on :3001
+npm run be:test         # 30 tests against real Postgres
+npm run be:boundaries   # module boundary check
+```
 
 ## Stage 4 — Web on the real backend
 

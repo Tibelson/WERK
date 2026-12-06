@@ -1,0 +1,555 @@
+import { Router } from 'express';
+import { withTransaction } from '../../platform/db/pool.ts';
+import { runOnce } from '../../platform/idempotency.ts';
+import { NotFound, NotAllowed } from '../../platform/errors.ts';
+import type { Providers } from '../../platform/providers/index.ts';
+import * as identity from '../../modules/identity/index.ts';
+import * as jobs from '../../modules/jobs/index.ts';
+import * as tasks from '../../modules/tasks/index.ts';
+import * as payments from '../../modules/payments/index.ts';
+import * as notifications from '../../modules/notifications/index.ts';
+import { authenticate, requireRole, handle, idempotencyKey, param } from './middleware.ts';
+import * as s from './serializers.ts';
+
+/**
+ * HTTP routes.
+ *
+ * Adapters only: every route parses the request, calls **the same use case**
+ * that USSD and sync call, and serialises the result (AGENTS.md rule 3). No
+ * business rule and no SQL lives in this file.
+ */
+export function createRoutes(providers: Providers): Router {
+  const r = Router();
+
+  // ───────────────────────────── auth ─────────────────────────────
+  r.post(
+    '/auth/otp/request',
+    handle(async (req, res) => {
+      const result = await withTransaction((tx) => identity.requestOtp(tx, req.body));
+      // Outside production the code comes back so the demo works without a
+      // real SMS aggregator; it is also sent through the fake provider so the
+      // notification path itself is exercised.
+      res.status(202).json({ retry_after_seconds: result.retry_after_seconds, dev_code: result.devCode });
+    }),
+  );
+
+  r.post(
+    '/auth/otp/verify',
+    handle(async (req, res) => {
+      const { tokens, user } = await withTransaction((tx) => identity.verifyOtp(tx, req.body));
+      const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
+      res.json({ ...tokens, user: s.me(user, stats) });
+    }),
+  );
+
+  r.post(
+    '/auth/token/refresh',
+    handle(async (req, res) => {
+      const { tokens, user } = await withTransaction((tx) =>
+        identity.refreshTokens(tx, String(req.body?.refresh_token ?? '')),
+      );
+      const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
+      res.json({ ...tokens, user: s.me(user, stats) });
+    }),
+  );
+
+  // ──────────────────────────── me ────────────────────────────
+  r.get(
+    '/me',
+    authenticate,
+    handle(async (req, res) => {
+      const user = await withTransaction((tx) => identity.getUser(tx, req.user!.id));
+      if (!user) throw new NotFound();
+      const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
+      res.json(s.me(user, stats));
+    }),
+  );
+
+  r.get(
+    '/me/applications',
+    authenticate,
+    handle(async (req, res) => {
+      const items = await withTransaction(async (tx) => {
+        const apps = await jobs.listApplicationsForWorker(tx, req.user!.id, 20);
+        return Promise.all(
+          apps.map(async (a) => {
+            const ag = await jobs.getAgreementByApplication(tx, a.id);
+            return s.application(a, ag?.id ?? null);
+          }),
+        );
+      });
+      res.json({ items, next_cursor: null });
+    }),
+  );
+
+  r.get(
+    '/me/agreements',
+    authenticate,
+    handle(async (req, res) => {
+      const items = await withTransaction(async (tx) => {
+        const list = await jobs.listAgreementsForUser(tx, req.user!.id, 20);
+        return Promise.all(
+          list.map(async (a) => {
+            const c = await tasks.getCompletion(tx, a.id);
+            const open = await tasks.hasOpenReport(tx, a.id);
+            return s.agreement(a, { completion: s.completion(c, open) });
+          }),
+        );
+      });
+      res.json({ items, next_cursor: null });
+    }),
+  );
+
+  // ──────────────────────────── jobs ────────────────────────────
+  r.get(
+    '/jobs',
+    authenticate,
+    handle(async (req, res) => {
+      const q = req.query;
+      const items = await withTransaction(async (tx) => {
+        // A poster sees their own jobs; anyone else browses what is open.
+        const user = await identity.getUser(tx, req.user!.id);
+        const list =
+          user?.role === 'poster'
+            ? await jobs.listJobsByPoster(tx, req.user!.id, 20)
+            : await jobs.browseJobs(tx, {
+                category: q.category ? String(q.category) : undefined,
+                area: q.area ? String(q.area) : undefined,
+                from: q.from ? new Date(String(q.from)) : undefined,
+                minPay: q.min_pay_pesewas ? Number(q.min_pay_pesewas) : undefined,
+                limit: 20,
+                after: q.cursor ? String(q.cursor) : undefined,
+              });
+
+        return Promise.all(
+          list.map(async (job) => {
+            const accepted = await jobs.countAccepted(tx, job.id);
+            return { ...s.jobCompact(job), slots_remaining: Math.max(0, job.slots - accepted) };
+          }),
+        );
+      });
+      res.json({ items, next_cursor: items.length === 20 ? (items.at(-1)?.id ?? null) : null });
+    }),
+  );
+
+  r.post(
+    '/jobs',
+    authenticate,
+    requireRole('poster', 'admin'),
+    handle(async (req, res) => {
+      const b = req.body ?? {};
+      const job = await withTransaction((tx) =>
+        jobs.postJob(tx, {
+          posterId: req.user!.id,
+          title: b.title,
+          category: b.category,
+          description: b.description,
+          payAmountPesewas: b.pay_amount_pesewas,
+          payUnit: b.pay_unit,
+          area: b.area,
+          landmark: b.landmark,
+          gpsAddress: b.gps_address,
+          startsAt: b.starts_at,
+          durationMinutes: b.duration_minutes,
+          slots: b.slots,
+          requirements: b.requirements,
+          requiresVerifiedWorker: b.requires_verified_worker ?? false,
+        }),
+      );
+      res.status(201).json(s.jobFull(job, { slotsRemaining: job.slots }));
+    }),
+  );
+
+  r.get(
+    '/jobs/:job_id',
+    authenticate,
+    handle(async (req, res) => {
+      const payload = await withTransaction(async (tx) => {
+        const job = await jobs.getJob(tx, param(req, 'job_id'));
+        if (!job) throw new NotFound('That job no longer exists.');
+        const accepted = await jobs.countAccepted(tx, job.id);
+        const poster = await identity.getUser(tx, job.poster_id);
+        return s.jobFull(job, {
+          slotsRemaining: Math.max(0, job.slots - accepted),
+          poster,
+          posterVerified: poster?.verification_tier === 'id_verified',
+        });
+      });
+      res.json(payload);
+    }),
+  );
+
+  r.get(
+    '/jobs/:job_id/applications',
+    authenticate,
+    handle(async (req, res) => {
+      const items = await withTransaction(async (tx) => {
+        const job = await jobs.getJob(tx, param(req, 'job_id'));
+        if (!job) throw new NotFound('That job no longer exists.');
+        if (job.poster_id !== req.user!.id) throw new NotAllowed('This is not your job.');
+
+        const apps = await jobs.listApplicationsForJob(
+          tx,
+          job.id,
+          req.query.status ? String(req.query.status) : undefined,
+        );
+        return Promise.all(
+          apps.map(async (a) => {
+            const user = await identity.getUser(tx, a.worker_id);
+            const stats = await identity.getWorkerStats(tx, a.worker_id);
+            return s.applicant(a, user!, stats);
+          }),
+        );
+      });
+      res.json({ items, next_cursor: null });
+    }),
+  );
+
+  r.post(
+    '/jobs/:job_id/applications',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const outcome = await withTransaction(async (tx) => {
+        const user = await identity.getUser(tx, req.user!.id);
+        if (!user) throw new NotFound();
+        return runOnce(tx, { key, userId: user.id, opType: 'APPLY' }, (t) =>
+          jobs.applyToJob(t, {
+            // The idempotency key doubles as the application id, so an offline
+            // row keeps its identity (rules/sync-offline.md).
+            applicationId: key,
+            jobId: param(req, 'job_id'),
+            workerId: user.id,
+            channel: req.body?.channel ?? 'web',
+            message: req.body?.message,
+            workerTier: user.verification_tier,
+          }),
+        );
+      });
+
+      if (outcome.status === 'rejected') {
+        res.status(409).json({
+          error: { code: outcome.reason, message: 'That application could not be accepted.', request_id: req.requestId },
+        });
+        return;
+      }
+      res.status(201).json(outcome.result);
+    }),
+  );
+
+  // ───────────────────────── applications ─────────────────────────
+  r.post(
+    '/applications/:application_id/accept',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const outcome = await withTransaction((tx) =>
+        runOnce(tx, { key, userId: req.user!.id, opType: 'ACCEPT' }, (t) =>
+          jobs.acceptApplicant(t, {
+            applicationId: param(req, 'application_id'),
+            posterId: req.user!.id,
+          }),
+        ),
+      );
+
+      if (outcome.status === 'rejected') {
+        res.status(409).json({
+          error: { code: outcome.reason, message: 'All slots for this job are already filled.', request_id: req.requestId },
+        });
+        return;
+      }
+
+      // Notify AFTER the transaction commits. A failed SMS must never roll
+      // back an acceptance the worker is relying on (ADR-001 §2.3).
+      const agreement = outcome.result as jobs.Agreement;
+      await withTransaction(async (tx) => {
+        const worker = await identity.getUser(tx, agreement.worker_id);
+        if (!worker) return;
+        await notifications.notify(tx, providers, {
+          eventKey: `accept:${agreement.id}`,
+          event: {
+            kind: 'application_accepted',
+            to: { userId: worker.id, phone: worker.phone },
+            jobTitle: agreement.job_title,
+            shortCode: agreement.short_code,
+            startsAt: new Date(agreement.starts_at),
+            area: agreement.location_text,
+            payPesewas: agreement.pay_amount_pesewas,
+            payUnit: agreement.pay_unit,
+          },
+        });
+      });
+
+      res.status(201).json(s.agreement(agreement));
+    }),
+  );
+
+  r.post(
+    '/applications/:application_id/reject',
+    authenticate,
+    handle(async (req, res) => {
+      const app = await withTransaction((tx) =>
+        jobs.rejectApplicant(tx, {
+          applicationId: param(req, 'application_id'),
+          actorId: req.user!.id,
+        }),
+      );
+      res.json(s.application(app));
+    }),
+  );
+
+  r.post(
+    '/applications/:application_id/withdraw',
+    authenticate,
+    handle(async (req, res) => {
+      const app = await withTransaction((tx) =>
+        jobs.withdrawApplication(tx, {
+          applicationId: param(req, 'application_id'),
+          actorId: req.user!.id,
+        }),
+      );
+      res.json(s.application(app));
+    }),
+  );
+
+  // ────────────────────────── agreements ──────────────────────────
+  /** Load an agreement and check the caller is part of it. */
+  async function loadAgreement(agreementId: string, userId: string) {
+    return withTransaction(async (tx) => {
+      const a = await jobs.getAgreement(tx, agreementId);
+      if (!a) throw new NotFound('That agreement no longer exists.');
+      if (a.worker_id !== userId && a.poster_id !== userId) {
+        throw new NotAllowed('You are not part of this agreement.');
+      }
+      return a;
+    });
+  }
+
+  r.get(
+    '/agreements/:agreement_id',
+    authenticate,
+    handle(async (req, res) => {
+      const a = await loadAgreement(param(req, 'agreement_id'), req.user!.id);
+      const payload = await withTransaction(async (tx) => {
+        const c = await tasks.getCompletion(tx, a.id);
+        const open = await tasks.hasOpenReport(tx, a.id);
+        // Each side gets the other's number, and only once accepted.
+        const otherId = req.user!.id === a.worker_id ? a.poster_id : a.worker_id;
+        const other = await identity.getUser(tx, otherId);
+        return s.agreement(a, {
+          completion: s.completion(c, open),
+          contactPhone: other?.phone ?? null,
+          canRate: !!(c?.worker_confirmed_at && c?.poster_confirmed_at),
+        });
+      });
+      res.json(payload);
+    }),
+  );
+
+  r.post(
+    '/agreements/:agreement_id/complete',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const a = await loadAgreement(param(req, 'agreement_id'), req.user!.id);
+      const outcome = await withTransaction((tx) =>
+        runOnce(tx, { key, userId: req.user!.id, opType: 'COMPLETE' }, (t) =>
+          tasks.confirmDone(t, {
+            agreementId: a.id,
+            actorId: req.user!.id,
+            workerId: a.worker_id,
+            posterId: a.poster_id,
+          }),
+        ),
+      );
+      if (outcome.status === 'rejected') {
+        res.status(409).json({
+          error: { code: outcome.reason, message: 'This is on hold while a reported problem is reviewed.', request_id: req.requestId },
+        });
+        return;
+      }
+      const open = await withTransaction((tx) => tasks.hasOpenReport(tx, a.id));
+      const c = await withTransaction((tx) => tasks.getCompletion(tx, a.id));
+      res.json(s.completion(c, open));
+    }),
+  );
+
+  r.post(
+    '/agreements/:agreement_id/paid',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const a = await loadAgreement(param(req, 'agreement_id'), req.user!.id);
+      const outcome = await withTransaction((tx) =>
+        runOnce(tx, { key, userId: req.user!.id, opType: 'PAID' }, (t) =>
+          payments.recordPayment(t, {
+            agreementId: a.id,
+            actorId: req.user!.id,
+            declaration: req.body?.declaration,
+            workerId: a.worker_id,
+            posterId: a.poster_id,
+          }),
+        ),
+      );
+      if (outcome.status === 'rejected') {
+        res.status(409).json({
+          error: { code: outcome.reason, message: 'That could not be recorded.', request_id: req.requestId },
+        });
+        return;
+      }
+      const open = await withTransaction((tx) => tasks.hasOpenReport(tx, a.id));
+      const c = await withTransaction((tx) => tasks.getCompletion(tx, a.id));
+      res.json(s.completion(c, open));
+    }),
+  );
+
+  r.post(
+    '/agreements/:agreement_id/reports',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const a = await loadAgreement(param(req, 'agreement_id'), req.user!.id);
+      const outcome = await withTransaction((tx) =>
+        runOnce(tx, { key, userId: req.user!.id, opType: 'REPORT' }, (t) =>
+          tasks.openReport(t, {
+            reportId: key,
+            agreementId: a.id,
+            reporterId: req.user!.id,
+            type: req.body?.type,
+            details: req.body?.details,
+            workerId: a.worker_id,
+            posterId: a.poster_id,
+          }),
+        ),
+      );
+      if (outcome.status === 'rejected') {
+        res.status(409).json({ error: { code: outcome.reason, message: 'Could not open the report.', request_id: req.requestId } });
+        return;
+      }
+      res.status(201).json(s.report(outcome.result as tasks.Report));
+    }),
+  );
+
+  r.post(
+    '/agreements/:agreement_id/ratings',
+    authenticate,
+    handle(async (req, res) => {
+      const key = idempotencyKey(req);
+      const a = await loadAgreement(param(req, 'agreement_id'), req.user!.id);
+      const rateeId = req.user!.id === a.worker_id ? a.poster_id : a.worker_id;
+      const outcome = await withTransaction(async (tx) => {
+        const c = await tasks.getCompletion(tx, a.id);
+        if (!c?.worker_confirmed_at || !c?.poster_confirmed_at) {
+          const { NotCompleted } = await import('../../platform/errors.ts');
+          throw new NotCompleted();
+        }
+        return runOnce(tx, { key, userId: req.user!.id, opType: 'RATE' }, (t) =>
+          notifications.rate(t, {
+            agreementId: a.id,
+            raterId: req.user!.id,
+            rateeId,
+            stars: Number(req.body?.stars),
+            comment: req.body?.comment,
+          }),
+        );
+      });
+      if (outcome.status === 'rejected') {
+        res.status(409).json({ error: { code: outcome.reason, message: 'Could not record the rating.', request_id: req.requestId } });
+        return;
+      }
+      res.status(201).json(outcome.result);
+    }),
+  );
+
+  // ──────────────────────── verifications ────────────────────────
+  r.post(
+    '/verifications',
+    authenticate,
+    handle(async (req, res) => {
+      const v = await withTransaction((tx) =>
+        identity.submitVerification(tx, {
+          userId: req.user!.id,
+          idType: req.body?.id_type,
+          idNumber: req.body?.id_number,
+          imageKey: req.body?.image_key ?? null,
+          consent: req.body?.consent === true || req.body?.consent === 'true',
+        }),
+      );
+      res.status(202).json(s.verification(v));
+    }),
+  );
+
+  // ──────────────────────────── admin ────────────────────────────
+  r.get(
+    '/admin/verifications',
+    authenticate,
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const status = (String(req.query.status ?? 'pending') as 'pending' | 'approved' | 'rejected');
+      const items = await withTransaction((tx) => identity.listVerifications(tx, status, 20));
+      res.json({ items: items.map(s.verification), next_cursor: null });
+    }),
+  );
+
+  r.post(
+    '/admin/verifications/:verification_id/decision',
+    authenticate,
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const v = await withTransaction((tx) =>
+        identity.decideVerification(tx, {
+          verificationId: param(req, 'verification_id'),
+          adminId: req.user!.id,
+          decision: req.body?.decision,
+          reason: req.body?.reason ?? null,
+          requestId: req.requestId,
+        }),
+      );
+      res.json(s.verification(v));
+    }),
+  );
+
+  r.get(
+    '/admin/reports',
+    authenticate,
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const items = await withTransaction((tx) =>
+        tasks.listReports(tx, {
+          status: (req.query.status as 'open' | 'resolved') ?? 'open',
+          type: req.query.type as tasks.Report['type'] | undefined,
+          limit: 20,
+        }),
+      );
+      res.json({ items: items.map(s.report), next_cursor: null });
+    }),
+  );
+
+  r.post(
+    '/admin/reports/:report_id/resolve',
+    authenticate,
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const report = await withTransaction(async (tx) => {
+        const resolved = await tasks.resolveReport(tx, {
+          reportId: param(req, 'report_id'),
+          resolution: String(req.body?.resolution ?? ''),
+          adminId: req.user!.id,
+        });
+        await identity.writeAudit(tx, {
+          actorId: req.user!.id,
+          actorRole: 'admin',
+          action: 'report.resolved',
+          targetType: 'report',
+          targetId: resolved.id,
+          reason: resolved.resolution,
+          requestId: req.requestId,
+        });
+        return resolved;
+      });
+      res.json(s.report(report));
+    }),
+  );
+
+  return r;
+}

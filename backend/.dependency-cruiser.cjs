@@ -74,10 +74,11 @@ module.exports = {
           '^src/main\\.ts$',
           '^src/test/',
           '\\.config\\.(ts|mts|cjs)$',
-          // A module's types.ts is reached only through `import type`, which is
-          // erased at compile time and so does not register as a runtime
-          // dependency. It is not dead code.
+          // Reached only through `import type`, which is erased at compile
+          // time and so never registers as a runtime dependency. These are
+          // interface definitions, not dead code.
           '^src/modules/[^/]+/types\\.ts$',
+          '^src/platform/providers/index\\.ts$',
         ],
       },
       to: {},
