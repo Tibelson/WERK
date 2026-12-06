@@ -22,7 +22,10 @@
     "web:test": "npm run test -w web",
     "typecheck": "npm run typecheck -w web",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "web:lint": "npm run lint -w web",
+    "web:e2e": "npm run test:e2e -w web",
+    "verify": "npm run api:lint && npm run typecheck && npm run web:lint && npm run web:test"
   },
   "devDependencies": {
     "@redocly/cli": "^2.5.0",

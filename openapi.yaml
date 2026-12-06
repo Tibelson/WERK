@@ -421,6 +421,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Agreement' }
+              # A coherent example matters here: without one a mock generates
+              # contradictory state (is_complete AND has_open_report both true),
+              # which is impossible and makes the mock useless as a fixture for
+              # the web, Android and iOS clients.
+              examples:
+                in_progress:
+                  summary: Accepted, work done by the worker, awaiting the poster
+                  value:
+                    id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                    job_id: 0f8b1a24-6c3e-4f2a-9d17-5b2c8e4a1d33
+                    worker_id: 2f1c8d3a-9b4e-4c7f-8a21-6d5e3b9c7f10
+                    poster_id: 4a7b2c1d-8e3f-4a9b-b2c7-1d8e3f4a9b2c
+                    job_title: Weekend waiter
+                    short_code: J4821
+                    pay_amount_pesewas: 8000
+                    pay_unit: shift
+                    starts_at: '2026-12-12T08:00:00Z'
+                    duration_minutes: 480
+                    location_text: Adum — behind Adum post office
+                    contact_phone: '+233241234567'
+                    accepted_at: '2026-12-08T16:42:00Z'
+                    can_rate: false
+                    completion:
+                      agreement_id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                      worker_confirmed_at: '2026-12-12T16:30:00Z'
+                      poster_confirmed_at: null
+                      poster_marked_paid_at: null
+                      worker_confirmed_paid_at: null
+                      is_complete: false
+                      has_open_report: false
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
