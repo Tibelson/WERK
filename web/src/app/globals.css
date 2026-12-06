@@ -1,0 +1,81 @@
+@import 'tailwindcss';
+
+/*
+ * WERK web design tokens.
+ *
+ * Constraints driving every choice here (rules/web.md, docs/architecture.md §1):
+ *  - System font stack only. No webfont, no icon font — a font file is data the
+ *    user pays for, and the first paint must not wait on one.
+ *  - AA contrast minimum. Posters use this outdoors on phone browsers.
+ *  - Status is never colour alone; every status token pairs with text + an icon.
+ */
+@theme {
+  /* Brand. Deep green reads as "work/earnings" locally and holds AA on white. */
+  --color-brand-50: #eef7f1;
+  --color-brand-100: #d6ecdd;
+  --color-brand-500: #1a7a43;
+  --color-brand-600: #156236;
+  --color-brand-700: #104a29;
+
+  /* Status. Each is AA against white at normal text size. */
+  --color-ok-50: #eef7f1;
+  --color-ok-700: #16603a;
+  --color-warn-50: #fdf6e3;
+  --color-warn-700: #8a5a00;
+  --color-danger-50: #fdeeee;
+  --color-danger-700: #a01b1b;
+  --color-info-50: #eef4fb;
+  --color-info-700: #1f4f82;
+
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  /* Respect the user's browser font size instead of forcing 16px. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: #ffffff;
+  color: #18201c;
+  font-family: var(--font-sans);
+}
+
+/* Visible focus for keyboard users — the admin queues are keyboard-heavy. */
+:focus-visible {
+  outline: 3px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Honour reduced-motion: no decorative transitions for users who opt out. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Screen-reader-only text, for the spoken pay figures and table captions. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}

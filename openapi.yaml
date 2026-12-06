@@ -961,32 +961,66 @@ components:
       required: true
       schema: { type: string, format: uuid }
 
+  # Each shared error response carries an example. Without one, a mock server
+  # picks the first value of the ErrorCode enum and every 4xx comes back as
+  # VALIDATION_FAILED — which makes client error handling untestable.
   responses:
     BadRequest:
       description: Validation failed.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            invalid:
+              value:
+                error:
+                  code: VALIDATION_FAILED
+                  message: Some details need fixing.
+                  field: pay_amount_pesewas
     Unauthorized:
       description: Missing or invalid access token.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            unauthorized:
+              value:
+                error:
+                  code: UNAUTHORIZED
+                  message: Please sign in again.
     Forbidden:
       description: Authenticated but not permitted (wrong role or tier).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            forbidden:
+              value:
+                error:
+                  code: NOT_ALLOWED
+                  message: You do not have permission to do that.
     NotFound:
       description: No such resource.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            missing:
+              value:
+                error:
+                  code: NOT_FOUND
+                  message: That is no longer available.
     RateLimited:
       description: Too many attempts.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            throttled:
+              value:
+                error:
+                  code: RATE_LIMITED
+                  message: Too many tries. Please wait a moment.
 
   schemas:
     # ── primitives ──
@@ -1218,7 +1252,9 @@ components:
     Applicant:
       type: object
       description: An applicant as the poster sees them. No ID data, ever.
-      required: [application_id, worker_id, status]
+      # verification_tier is required: every user has one (minimum `phone`), and
+      # a poster cannot judge an applicant without it.
+      required: [application_id, worker_id, status, verification_tier, jobs_completed]
       properties:
         application_id: { type: string, format: uuid }
         worker_id: { type: string, format: uuid }

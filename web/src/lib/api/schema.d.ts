@@ -746,9 +746,9 @@ export interface components {
             worker_id: string;
             name?: string;
             status: components["schemas"]["ApplicationStatus"];
-            verification_tier?: components["schemas"]["VerificationTier"];
+            verification_tier: components["schemas"]["VerificationTier"];
             rating_avg?: number | null;
-            jobs_completed?: number;
+            jobs_completed: number;
             message?: string;
             /** Format: date-time */
             applied_at?: string;

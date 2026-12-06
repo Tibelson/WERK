@@ -37,3 +37,11 @@ Pods/
 .idea/
 .vscode/
 *.swp
+
+# Next.js
+.next/
+next-env.d.ts
+.vercel
+playwright-report/
+test-results/
+*.tsbuildinfo

@@ -1,0 +1,145 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { messageForError, asApiError } from '@/lib/api/client';
+import { authedApi } from '@/lib/api/server';
+import { Pay } from '@/components/Pay';
+import { Badge } from '@/components/ui/Badge';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { ApplicantRow } from './ApplicantRow';
+
+export const dynamic = 'force-dynamic';
+
+function formatWhen(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Africa/Accra',
+  }).format(new Date(iso));
+}
+
+export default async function JobDetailPage({
+  params,
+}: {
+  params: Promise<{ job_id: string }>;
+}) {
+  const { job_id } = await params;
+  const api = await authedApi();
+
+  // Both reads in parallel — the applicant list does not depend on the job.
+  const [jobRes, applicantsRes] = await Promise.all([
+    api.GET('/v1/jobs/{job_id}', { params: { path: { job_id } } }),
+    api.GET('/v1/jobs/{job_id}/applications', { params: { path: { job_id } } }),
+  ]);
+
+  if (jobRes.response?.status === 404) notFound();
+
+  if (jobRes.error || !jobRes.data) {
+    const apiError = asApiError(jobRes.error);
+    return (
+      <ErrorState
+        message={messageForError(apiError?.code, 'Could not load this job.')}
+        retry={
+          <Link href="/jobs" className="text-sm font-medium underline">
+            Back to my jobs
+          </Link>
+        }
+      />
+    );
+  }
+
+  const job = jobRes.data;
+  const applicants = applicantsRes.data?.items ?? [];
+  const remaining = job.slots_remaining ?? 0;
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-3 text-sm">
+        <Link href="/jobs" className="text-brand-700 underline-offset-2 hover:underline">
+          ← My jobs
+        </Link>
+      </nav>
+
+      <header className="mb-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">{job.title}</h1>
+          <Badge
+            tone={remaining === 0 ? 'neutral' : remaining <= 1 ? 'warn' : 'ok'}
+            srText={
+              remaining === 0
+                ? 'All slots filled'
+                : `${remaining} of ${job.slots} slots still open`
+            }
+          >
+            {remaining === 0 ? 'Filled' : `${remaining} of ${job.slots} left`}
+          </Badge>
+        </div>
+        {job.short_code ? (
+          <p className="mt-1 text-sm text-gray-600">
+            USSD code <span className="font-mono font-medium">{job.short_code}</span>
+          </p>
+        ) : null}
+      </header>
+
+      <dl className="mb-8 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="font-medium text-gray-500">Pay</dt>
+          <dd className="mt-0.5 text-gray-900">
+            <Pay pesewas={job.pay_amount_pesewas} unit={job.pay_unit} />
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-gray-500">Starts</dt>
+          <dd className="mt-0.5 text-gray-900">{formatWhen(job.starts_at)}</dd>
+        </div>
+        <div>
+          <dt className="font-medium text-gray-500">Where</dt>
+          <dd className="mt-0.5 text-gray-900">
+            {job.area}
+            {job.landmark ? <span className="text-gray-600"> — {job.landmark}</span> : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium text-gray-500">Workers needed</dt>
+          <dd className="mt-0.5 text-gray-900">{job.slots}</dd>
+        </div>
+        {job.description ? (
+          <div className="sm:col-span-2">
+            <dt className="font-medium text-gray-500">Details</dt>
+            <dd className="mt-0.5 max-w-prose whitespace-pre-line text-gray-900">
+              {job.description}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+
+      <section aria-labelledby="applicants-heading">
+        <h2 id="applicants-heading" className="mb-1 text-lg font-semibold">
+          Applicants
+        </h2>
+        <p className="mb-3 text-sm text-gray-600">
+          {applicants.length === 0
+            ? 'Nobody has applied yet.'
+            : `${applicants.length} ${applicants.length === 1 ? 'person has' : 'people have'} applied.`}
+        </p>
+
+        {applicantsRes.error ? (
+          <ErrorState message="Could not load applicants. The job details above are still correct." />
+        ) : applicants.length === 0 ? (
+          <EmptyState
+            title="No applicants yet"
+            body="Workers nearby can see this job in the app and on USSD. We'll alert you when someone applies."
+          />
+        ) : (
+          <ul className="border-t border-gray-200">
+            {applicants.map((a) => (
+              <ApplicantRow key={a.application_id} applicant={a} jobId={job_id} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
