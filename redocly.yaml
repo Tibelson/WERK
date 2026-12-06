@@ -1,0 +1,20 @@
+# Contract lint config. Run with: npm run api:lint
+#
+# Deliberately no `apis:` block. Declaring one here makes openapi-typescript
+# read this file instead of its CLI argument and then demand an
+# `x-openapi-ts.output` key. Both tools take openapi.yaml as an argument
+# instead; the root-level rules below still apply.
+extends:
+  - recommended
+
+rules:
+  # WERK has no deployed host yet. The servers block deliberately points at the
+  # prism mock (4010) and the local backend (3001) — those are the only real
+  # environments during the course. Re-enable when a staging URL exists.
+  no-server-example.com: off
+
+  # Enforce the conventions the clients depend on.
+  operation-operationId: error
+  operation-operationId-unique: error
+  no-invalid-media-type-examples: error
+  struct: error

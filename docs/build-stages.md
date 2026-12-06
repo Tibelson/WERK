@@ -49,17 +49,50 @@ audit is needed: drop prism from `devDependencies` and invoke it via `npx`.
 
 ---
 
-## Stage 1 — The contract: `openapi.yaml`
+## Stage 1 — The contract: `openapi.yaml` ✅ done
 
-The foundation. Nothing client-side can be typed until this exists.
+OpenAPI 3.1, **25 paths / 27 operations**, lint-clean with zero warnings.
 
-- OpenAPI 3.1 covering the endpoints in `architecture.md` §6.
-- Money as integer pesewas (`pay_amount_pesewas`), never a float.
-- `Idempotency-Key` header on every write reachable from offline sync.
-- `fields=compact` variant for list rows (~200 bytes per job), cursor pagination at 20.
-- Error shape with the typed domain reasons (`JOB_FILLED`, `SLOTS_FULL`, `NOT_ALLOWED`).
+| Check | Result |
+|---|---|
+| `npm run api:lint` | valid, 0 warnings |
+| Mock serves every operation | **27/27** (11 GET, 16 POST) |
+| `Idempotency-Key` enforced where required | omitting it → 422 |
+| 20-job compact page | 5119 B raw → **316 B gzipped** (budget 5120 B) |
+| `npm run api:types` → `schema.d.ts` | 1869 lines, compiles under `--strict` |
 
-**Done when:** `npm run api:lint` passes and `npm run mock` serves every path.
+### Decisions taken at this stage
+- **`/v1` lives in the path keys, not the server URL.** Prism mounts the
+  `paths` keys and ignores a server base path, so a versioned `servers` entry
+  made the mock serve `/jobs` while the real backend would serve `/v1/jobs`.
+  Putting the version in the paths makes mock and backend byte-identical.
+- **`anyOf`, not `oneOf`, for the job list items.** `JobCompact` is a deliberate
+  subset of `Job` selected by `?fields=`; the two overlap, so mutual
+  exclusivity does not apply and `oneOf` was wrong.
+- **No `apis:` block in `redocly.yaml`.** Declaring one makes
+  openapi-typescript read that config instead of its CLI argument and demand an
+  `x-openapi-ts.output` key. Both tools take the file as an argument instead.
+- **`no-server-example.com` is off.** The servers block points at the prism mock
+  and the local backend because no deployed host exists yet.
+
+### Endpoints added beyond `architecture.md` §6
+The original list was missing things the MVP screens need. §6 has been updated
+to match (contract-first rule in `AGENTS.md`):
+`POST /v1/auth/token/refresh`, `GET /v1/jobs/:id/applications` (the poster's
+applicant list), `POST /v1/applications/:id/withdraw`, `GET /v1/agreements/:id`,
+`GET /v1/me`, and the five `/v1/admin/*` endpoints the admin panel runs on.
+
+### Deliberate gap
+`POST /ussd/callback` and `POST /sms/inbound` are **not** in the contract. Their
+payload shape is set by whichever aggregator grants sandbox access, which is
+still undecided (`architecture.md` §3). Guessing it would be worse than an
+explicit gap. They land in Stage 7.
+
+```bash
+npm run mock         # prism on :4010, serves /v1/*
+npm run api:lint     # must stay at 0 warnings
+npm run api:types    # regenerate after every contract change
+```
 
 ## Stage 2 — Web against the mock
 

@@ -1,0 +1,1384 @@
+openapi: 3.1.0
+
+info:
+  title: WERK API
+  version: 1.0.0
+  license:
+    name: UNLICENSED
+    url: https://github.com/Tibelson/WERK
+  description: |
+    Short-term work marketplace for Ghana. One API behind every channel:
+    Android, iOS, web, USSD/SMS and offline sync (ADR-001).
+
+    ## Conventions
+    - **Money is integer pesewas.** `pay_amount_pesewas: 8000` is GHS 80.00.
+      Never a float, on any field, in any direction.
+    - **Field names are `snake_case`**, matching the data model in
+      `docs/architecture.md` §4.
+    - **Writes that can arrive from offline sync or a retry require an
+      `Idempotency-Key`.** The client generates a UUID per operation; it is both
+      the idempotency key and, for applications and reports, the row id.
+      Replaying a key returns the original result unchanged — never a duplicate.
+    - **Lists are cursor-paginated**, page size 20. Cursors are opaque; never
+      construct or parse one, and never substitute a timestamp.
+    - **`fields=compact`** returns only what a list row renders (~200 bytes per
+      job) to stay inside the 5 KB/20-job budget (`docs/android.md` §2).
+    - **Errors are typed.** `error.code` is a stable enum clients branch on;
+      `error.message` is human-readable and may change.
+
+    WERK does not move money. It records agreed pay plus "marked paid" and
+    "received" confirmations only (`docs/research.md` §8).
+
+servers:
+  - url: http://localhost:4010
+    description: Prism mock (npm run mock)
+  - url: http://localhost:3001
+    description: Local backend
+
+tags:
+  - name: auth
+    description: Phone + SMS OTP sign-in. No passwords.
+  - name: jobs
+    description: Posting, browsing and filtering jobs.
+  - name: applications
+    description: Applying, accepting and rejecting.
+  - name: agreements
+    description: Frozen terms, two-sided completion, payment records.
+  - name: verifications
+    description: ID submission and verification tiers.
+  - name: me
+    description: The signed-in user's own records.
+  - name: sync
+    description: Offline batch sync and change pull.
+  - name: admin
+    description: Staff-only verification and dispute queues.
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ───────────────────────────── auth ─────────────────────────────
+  /v1/auth/otp/request:
+    post:
+      tags: [auth]
+      operationId: requestOtp
+      summary: Request an SMS OTP
+      description: |
+        Always returns 202, whether or not the phone number is known — the
+        response must not reveal account existence. Rate-limited per phone and
+        per IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  $ref: '#/components/schemas/Phone'
+      responses:
+        '202':
+          description: OTP dispatched if the number is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  retry_after_seconds:
+                    type: integer
+                    description: Wait this long before allowing a resend.
+                    examples: [60]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyOtp
+      summary: Exchange an OTP for tokens
+      description: |
+        A wrong code and an unknown phone number return the same error, so the
+        response never discloses whether an account exists. Creates the user on
+        first successful verification.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { $ref: '#/components/schemas/Phone' }
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+                  examples: ['123456']
+                role:
+                  description: Set on first sign-up only; ignored afterwards.
+                  $ref: '#/components/schemas/Role'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Invalid or expired code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalid:
+                  value:
+                    error: { code: OTP_INVALID, message: That code is not correct. }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/token/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      summary: Rotate the token pair
+      description: Refresh tokens rotate; the presented token is invalidated.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: New token pair.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── jobs ─────────────────────────────
+  /v1/jobs:
+    get:
+      tags: [jobs]
+      operationId: listJobs
+      summary: Browse jobs
+      description: Open jobs only, newest start time first.
+      parameters:
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/Category' }
+        - name: area
+          in: query
+          schema: { type: string, examples: [Adum] }
+        - name: from
+          in: query
+          description: Only jobs starting at or after this instant.
+          schema: { type: string, format: date-time }
+        - name: min_pay_pesewas
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: verified_only
+          in: query
+          description: Only jobs from verified posters.
+          schema: { type: boolean, default: false }
+        - $ref: '#/components/parameters/Fields'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      # anyOf, not oneOf: the two shapes deliberately overlap
+                      # (compact is a subset) and are selected by ?fields=,
+                      # so mutual exclusivity does not apply.
+                      anyOf:
+                        - $ref: '#/components/schemas/JobCompact'
+                        - $ref: '#/components/schemas/Job'
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+              examples:
+                compact:
+                  summary: fields=compact — what a list row needs
+                  value:
+                    items:
+                      - id: 0f8b1a24-6c3e-4f2a-9d17-5b2c8e4a1d33
+                        title: Weekend waiter
+                        category: hospitality
+                        pay_amount_pesewas: 8000
+                        pay_unit: shift
+                        area: Adum
+                        starts_at: '2026-12-12T08:00:00Z'
+                        slots_remaining: 3
+                        poster_verified: true
+                        short_code: J4821
+                    next_cursor: eyJvIjoyMH0
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+    post:
+      tags: [jobs]
+      operationId: createJob
+      summary: Post a job
+      description: Poster only. The job opens immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Not a poster.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/jobs/{job_id}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [jobs]
+      operationId: getJob
+      summary: Job detail
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/jobs/{job_id}/applications:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [applications]
+      operationId: listJobApplicants
+      summary: List applicants for a job
+      description: Poster only, for the applicants screen.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ApplicationStatus' }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of applicants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Applicant' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    post:
+      tags: [applications]
+      operationId: applyToJob
+      summary: Apply for a job
+      description: |
+        Worker only. Reachable from offline sync, so `Idempotency-Key` is
+        required and is used as the application id. One application per
+        (job, worker) — enforced in the database.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                channel: { $ref: '#/components/schemas/Channel' }
+                message:
+                  type: string
+                  maxLength: 280
+                  description: Optional note to the poster.
+      responses:
+        '201':
+          description: Applied. Replaying the key returns this unchanged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: |
+            The job filled before the application arrived, or this worker has
+            already applied. Offline clients surface `JOB_FILLED` as
+            "This job was filled before your application reached us."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                filled:
+                  value:
+                    error: { code: JOB_FILLED, message: This job is already full. }
+                duplicate:
+                  value:
+                    error: { code: ALREADY_APPLIED, message: You have already applied. }
+
+  /v1/applications/{application_id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: acceptApplication
+      summary: Accept an applicant
+      description: |
+        Poster only. Runs one transaction that locks the job row, checks the
+        accepted count against `slots`, and freezes the agreement snapshot
+        (ADR-001 §7). Returns `SLOTS_FULL` if no slot remains.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Accepted; agreement created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agreement' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: No slot remaining.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                full:
+                  value:
+                    error: { code: SLOTS_FULL, message: All slots for this job are filled. }
+
+  /v1/applications/{application_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: rejectApplication
+      summary: Reject an applicant
+      responses:
+        '200':
+          description: Rejected.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/applications/{application_id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/ApplicationId'
+    post:
+      tags: [applications]
+      operationId: withdrawApplication
+      summary: Withdraw an application
+      description: Worker only, before acceptance.
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Already accepted; withdrawal is no longer possible.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ────────────────────────── agreements ──────────────────────────
+  /v1/agreements/{agreement_id}:
+    parameters:
+      - $ref: '#/components/parameters/AgreementId'
+    get:
+      tags: [agreements]
+      operationId: getAgreement
+      summary: Agreement detail
+      description: The frozen terms both sides see, plus completion state.
+      responses:
+        '200':
+          description: The agreement.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agreement' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/agreements/{agreement_id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/AgreementId'
+    post:
+      tags: [agreements]
+      operationId: confirmCompletion
+      summary: Confirm the work is done
+      description: |
+        Called by either side. Completion requires **both** confirmations;
+        the agreement completes only when the second one lands. Offline-capable,
+        so `Idempotency-Key` is required. Frozen while a report is open.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Confirmation recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Completion' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Blocked by an open report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                frozen:
+                  value:
+                    error:
+                      code: REPORT_OPEN
+                      message: Completion is on hold while a problem is being reviewed.
+
+  /v1/agreements/{agreement_id}/paid:
+    parameters:
+      - $ref: '#/components/parameters/AgreementId'
+    post:
+      tags: [agreements]
+      operationId: recordPayment
+      summary: Record a payment confirmation
+      description: |
+        The poster marks paid; the worker confirms received. WERK records only —
+        it never moves money. A lasting mismatch opens a `not_paid` report
+        automatically (`docs/architecture.md` §10).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [declaration]
+              properties:
+                declaration:
+                  type: string
+                  enum: [marked_paid, confirmed_received, not_received]
+                  description: |
+                    `marked_paid` — poster. `confirmed_received` /
+                    `not_received` — worker. `not_received` opens a report.
+      responses:
+        '200':
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Completion' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/agreements/{agreement_id}/reports:
+    parameters:
+      - $ref: '#/components/parameters/AgreementId'
+    post:
+      tags: [agreements]
+      operationId: createReport
+      summary: Report a problem
+      description: |
+        Either side. **Reports are always accepted** — never rejected by sync
+        conflict policy (`rules/sync-offline.md`) — and go to the admin queue.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportCreate' }
+      responses:
+        '201':
+          description: Report opened.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/agreements/{agreement_id}/ratings:
+    parameters:
+      - $ref: '#/components/parameters/AgreementId'
+    post:
+      tags: [agreements]
+      operationId: createRating
+      summary: Rate the other party
+      description: Unlocked only once both sides have confirmed completion.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Rating recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rating' }
+        '409':
+          description: Not completed yet, or already rated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ───────────────────────── verifications ─────────────────────────
+  /v1/verifications:
+    post:
+      tags: [verifications]
+      operationId: submitVerification
+      summary: Submit an ID for verification
+      description: |
+        Multipart. The image is compressed client-side to roughly 150 KB
+        (`docs/android.md` §6). The server stores a **hash** of the ID number
+        and the image by object key, encrypted at rest — never the raw number
+        (`rules/database.md`). Moves the user to tier 1 (ID submitted).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [id_type, id_number, image, consent]
+              properties:
+                id_type:
+                  type: string
+                  enum: [ghana_card, voter, passport]
+                id_number:
+                  type: string
+                  description: Hashed on receipt. Never stored or logged raw.
+                image:
+                  type: string
+                  format: binary
+                  description: JPEG, 150 KB target, 2 MB hard limit.
+                consent:
+                  type: boolean
+                  description: Must be true. Explicit consent under Act 843.
+      responses:
+        '202':
+          description: Submitted; awaiting admin review.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verification' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413':
+          description: Image too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ──────────────────────────── me ────────────────────────────
+  /v1/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: The signed-in user
+      description: |
+        Includes the current verification tier, which changes when an admin
+        acts and therefore is **not** carried in the token.
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/me/applications:
+    get:
+      tags: [me]
+      operationId: listMyApplications
+      summary: My applications
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ApplicationStatus' }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of applications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Application' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/me/agreements:
+    get:
+      tags: [me]
+      operationId: listMyAgreements
+      summary: My agreements
+      parameters:
+        - name: state
+          in: query
+          description: Drives the Applied / Upcoming / Completed tabs.
+          schema:
+            type: string
+            enum: [upcoming, completed, all]
+            default: all
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of agreements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Agreement' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ──────────────────────────── sync ────────────────────────────
+  /v1/sync:
+    post:
+      tags: [sync]
+      operationId: pushSyncBatch
+      summary: Push a batch of queued offline operations
+      description: |
+        Each op is processed **independently** — one rejection must not fail the
+        batch (`rules/sync-offline.md`). Each op carries its own UUID as the
+        idempotency key; a key already in `sync_ops` returns the stored result
+        unchanged. Results come back in request order.
+
+        Conflict policy is server-wins: a filled job rejects the application
+        with `JOB_FILLED`, completions merge, reports are always accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ops]
+              properties:
+                ops:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/SyncOp' }
+      responses:
+        '200':
+          description: |
+            Per-op results. HTTP 200 even when individual ops were rejected —
+            check each result's `status`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SyncResult' }
+              examples:
+                mixed:
+                  summary: One accepted, one rejected
+                  value:
+                    results:
+                      - id: 9b7c1d2e-3f4a-5b6c-7d8e-9f0a1b2c3d4e
+                        status: ok
+                        entity_type: application
+                      - id: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+                        status: rejected
+                        reason: JOB_FILLED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/sync/changes:
+    get:
+      tags: [sync]
+      operationId: pullSyncChanges
+      summary: Pull changes since a cursor
+      description: |
+        Opaque cursor, never a client timestamp — clock skew on a cheap phone
+        would silently drop rows. Omit `since` for a first full pull.
+      parameters:
+        - name: since
+          in: query
+          schema: { type: string, examples: [eyJ2IjoxLCJ0IjoiMjAyNi0xMi0wNiJ9] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+      responses:
+        '200':
+          description: Changed rows plus the next cursor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next_cursor, has_more]
+                properties:
+                  jobs:
+                    type: array
+                    items: { $ref: '#/components/schemas/Job' }
+                  applications:
+                    type: array
+                    items: { $ref: '#/components/schemas/Application' }
+                  agreements:
+                    type: array
+                    items: { $ref: '#/components/schemas/Agreement' }
+                  next_cursor: { type: string }
+                  has_more:
+                    type: boolean
+                    description: Keep pulling while true.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ──────────────────────────── admin ────────────────────────────
+  /v1/admin/verifications:
+    get:
+      tags: [admin]
+      operationId: listVerificationQueue
+      summary: ID verification queue
+      description: |
+        Admin only. ID images are **not** included — fetch one on demand via
+        the image endpoint, which returns a short-lived signed URL.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+            default: pending
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of submissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Verification' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/verifications/{verification_id}/image:
+    parameters:
+      - name: verification_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [admin]
+      operationId: getVerificationImageUrl
+      summary: Get a short-lived signed URL for an ID image
+      description: |
+        Admin only, audited on every call. The URL expires in minutes and must
+        never be cached by a service worker (`rules/web.md`).
+      responses:
+        '200':
+          description: Signed URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/verifications/{verification_id}/decision:
+    parameters:
+      - name: verification_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin]
+      operationId: decideVerification
+      summary: Approve or reject an ID
+      description: |
+        Admin only. Approving moves the user to tier 2 (ID verified). Writes an
+        audit entry recording actor, action, target and reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, reject]
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Required when rejecting.
+      responses:
+        '200':
+          description: Decision recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verification' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/reports:
+    get:
+      tags: [admin]
+      operationId: listReportQueue
+      summary: Report and dispute queue
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, resolved]
+            default: open
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/ReportType' }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Report' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/reports/{report_id}/resolve:
+    parameters:
+      - name: report_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [admin]
+      operationId: resolveReport
+      summary: Resolve a report
+      description: Admin only. Audited. Unfreezes completion for the agreement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Resolved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `/auth/otp/verify`.
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous `next_cursor`. Page size is 20.
+      schema: { type: string }
+    Fields:
+      name: fields
+      in: query
+      description: |
+        `compact` returns only list-row fields (~200 bytes per job). Use it for
+        every list view; `full` is for detail screens.
+      schema:
+        type: string
+        enum: [compact, full]
+        default: full
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated UUID v4, one per operation. Replaying it returns the
+        original result unchanged. For applications and reports it is also the
+        row id.
+      schema: { type: string, format: uuid }
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ApplicationId:
+      name: application_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AgreementId:
+      name: agreement_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Authenticated but not permitted (wrong role or tier).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: No such resource.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many attempts.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    # ── primitives ──
+    Phone:
+      type: string
+      description: E.164. Masked as `+23324****321` in every log.
+      pattern: '^\+233[0-9]{9}$'
+      examples: ['+233241234567']
+
+    Pesewas:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Integer pesewas. 8000 = GHS 80.00. Never a float.
+      examples: [8000]
+
+    ShortCode:
+      type: string
+      description: Shown on job detail so a user can switch to USSD.
+      pattern: '^J[0-9]{4}$'
+      examples: [J4821]
+
+    NextCursor:
+      type: [string, 'null']
+      description: Pass back as `cursor`. Null or absent means the last page.
+
+    Role:
+      type: string
+      enum: [worker, poster, agent, admin]
+
+    VerificationTier:
+      type: string
+      enum: [phone, id_submitted, id_verified]
+      description: |
+        Trust level, separate from role. `phone` can browse and apply;
+        `id_verified` earns the Verified badge (`docs/architecture.md` §9).
+
+    Category:
+      type: string
+      enum: [hospitality, events, retail, cleaning, moving, errands, stocktaking, other]
+
+    PayUnit:
+      type: string
+      enum: [hour, shift, task]
+
+    Channel:
+      type: string
+      enum: [android, ios, web, ussd, agent]
+      description: Where the action originated. Recorded for the report.
+
+    JobStatus:
+      type: string
+      enum: [open, filled, in_progress, completed, cancelled]
+
+    ApplicationStatus:
+      type: string
+      enum: [pending, accepted, rejected, withdrawn]
+
+    ReportType:
+      type: string
+      enum: [no_show, not_paid, unsafe, other]
+
+    ErrorCode:
+      type: string
+      description: Stable enum. Branch on this, never on `message`.
+      enum:
+        - VALIDATION_FAILED
+        - UNAUTHORIZED
+        - NOT_ALLOWED
+        - NOT_FOUND
+        - OTP_INVALID
+        - OTP_EXPIRED
+        - RATE_LIMITED
+        - JOB_FILLED
+        - SLOTS_FULL
+        - ALREADY_APPLIED
+        - ALREADY_RATED
+        - NOT_COMPLETED
+        - REPORT_OPEN
+        - IMAGE_TOO_LARGE
+        - CONSENT_REQUIRED
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message:
+              type: string
+              description: Human-readable. May change; do not branch on it.
+            field:
+              type: string
+              description: Set for VALIDATION_FAILED.
+            request_id:
+              type: string
+              description: Quote this when reporting a problem.
+
+    # ── auth ──
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in:
+          type: integer
+          description: Access-token lifetime in seconds.
+          examples: [900]
+        user: { $ref: '#/components/schemas/Me' }
+
+    Me:
+      type: object
+      required: [id, phone, role, verification_tier]
+      properties:
+        id: { type: string, format: uuid }
+        phone: { $ref: '#/components/schemas/Phone' }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        verification_tier: { $ref: '#/components/schemas/VerificationTier' }
+        area: { type: string, examples: [Kumasi] }
+        lang: { type: string, default: en, examples: [en] }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/Category' }
+        rating_avg: { type: [number, 'null'], minimum: 1, maximum: 5 }
+        jobs_completed: { type: integer, minimum: 0 }
+
+    # ── jobs ──
+    JobCompact:
+      type: object
+      description: List-row projection. Keep this small — it funds the 5 KB budget.
+      required:
+        [id, title, category, pay_amount_pesewas, pay_unit, area, starts_at, slots_remaining]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        pay_amount_pesewas: { $ref: '#/components/schemas/Pesewas' }
+        pay_unit: { $ref: '#/components/schemas/PayUnit' }
+        area: { type: string }
+        starts_at: { type: string, format: date-time }
+        slots_remaining: { type: integer, minimum: 0 }
+        poster_verified: { type: boolean }
+        short_code: { $ref: '#/components/schemas/ShortCode' }
+
+    Job:
+      type: object
+      required:
+        [id, title, category, pay_amount_pesewas, pay_unit, area, starts_at, slots, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 120 }
+        category: { $ref: '#/components/schemas/Category' }
+        description: { type: string, maxLength: 2000 }
+        pay_amount_pesewas: { $ref: '#/components/schemas/Pesewas' }
+        pay_unit: { $ref: '#/components/schemas/PayUnit' }
+        area: { type: string }
+        landmark:
+          type: string
+          description: How people actually navigate. Addresses are informal.
+          examples: [Behind Adum post office]
+        gps_address:
+          type: string
+          description: Optional GhanaPost digital address.
+          examples: [AK-039-5028]
+        starts_at: { type: string, format: date-time }
+        duration_minutes: { type: integer, minimum: 15 }
+        slots: { type: integer, minimum: 1 }
+        slots_remaining: { type: integer, minimum: 0 }
+        requirements: { type: string, maxLength: 500 }
+        requires_verified_worker: { type: boolean, default: false }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        short_code: { $ref: '#/components/schemas/ShortCode' }
+        poster:
+          type: object
+          description: Only what a worker needs to judge the poster.
+          properties:
+            id: { type: string, format: uuid }
+            display_name: { type: string, examples: [Mensah Chop Bar] }
+            type: { type: string, enum: [business, individual] }
+            verified: { type: boolean }
+            rating_avg: { type: [number, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    JobCreate:
+      type: object
+      required: [title, category, pay_amount_pesewas, pay_unit, area, starts_at, slots]
+      properties:
+        title: { type: string, maxLength: 120 }
+        category: { $ref: '#/components/schemas/Category' }
+        description: { type: string, maxLength: 2000 }
+        pay_amount_pesewas: { $ref: '#/components/schemas/Pesewas' }
+        pay_unit: { $ref: '#/components/schemas/PayUnit' }
+        area: { type: string }
+        landmark: { type: string }
+        gps_address: { type: string }
+        starts_at: { type: string, format: date-time }
+        duration_minutes: { type: integer, minimum: 15 }
+        slots: { type: integer, minimum: 1, maximum: 50 }
+        requirements: { type: string, maxLength: 500 }
+        requires_verified_worker: { type: boolean, default: false }
+
+    # ── applications ──
+    Application:
+      type: object
+      required: [id, job_id, worker_id, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The client-generated UUID, so offline rows keep their id.
+        job_id: { type: string, format: uuid }
+        worker_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        channel: { $ref: '#/components/schemas/Channel' }
+        message: { type: string }
+        job: { $ref: '#/components/schemas/JobCompact' }
+        agreement_id:
+          type: [string, 'null']
+          format: uuid
+          description: Set once accepted.
+        created_at: { type: string, format: date-time }
+
+    Applicant:
+      type: object
+      description: An applicant as the poster sees them. No ID data, ever.
+      required: [application_id, worker_id, status]
+      properties:
+        application_id: { type: string, format: uuid }
+        worker_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/ApplicationStatus' }
+        verification_tier: { $ref: '#/components/schemas/VerificationTier' }
+        rating_avg: { type: [number, 'null'], minimum: 1, maximum: 5 }
+        jobs_completed: { type: integer, minimum: 0 }
+        message: { type: string }
+        applied_at: { type: string, format: date-time }
+
+    # ── agreements ──
+    Agreement:
+      type: object
+      description: |
+        A **frozen snapshot** of the terms at acceptance. Editing the job later
+        never changes an agreement — that is the dispute record.
+      required:
+        [id, job_id, worker_id, pay_amount_pesewas, pay_unit, starts_at, accepted_at]
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        worker_id: { type: string, format: uuid }
+        poster_id: { type: string, format: uuid }
+        job_title: { type: string }
+        short_code: { $ref: '#/components/schemas/ShortCode' }
+        pay_amount_pesewas: { $ref: '#/components/schemas/Pesewas' }
+        pay_unit: { $ref: '#/components/schemas/PayUnit' }
+        starts_at: { type: string, format: date-time }
+        duration_minutes: { type: integer }
+        location_text:
+          type: string
+          description: Area + landmark, frozen at acceptance.
+        contact_phone:
+          type: [string, 'null']
+          description: Released to both sides once accepted, for a direct call.
+        accepted_at: { type: string, format: date-time }
+        completion: { $ref: '#/components/schemas/Completion' }
+        can_rate:
+          type: boolean
+          description: True once both sides confirmed and this user hasn't rated.
+
+    Completion:
+      type: object
+      description: Two-sided confirmation plus the payment record.
+      properties:
+        agreement_id: { type: string, format: uuid }
+        worker_confirmed_at: { type: [string, 'null'], format: date-time }
+        poster_confirmed_at: { type: [string, 'null'], format: date-time }
+        poster_marked_paid_at: { type: [string, 'null'], format: date-time }
+        worker_confirmed_paid_at: { type: [string, 'null'], format: date-time }
+        is_complete:
+          type: boolean
+          description: True only when both confirmations are present.
+        has_open_report:
+          type: boolean
+          description: While true, completion is frozen.
+
+    # ── reports & ratings ──
+    ReportCreate:
+      type: object
+      required: [type]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client UUID, so an offline report keeps its id.
+        type: { $ref: '#/components/schemas/ReportType' }
+        details: { type: string, maxLength: 2000 }
+        channel: { $ref: '#/components/schemas/Channel' }
+
+    Report:
+      type: object
+      required: [id, agreement_id, reporter_id, type, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        agreement_id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/ReportType' }
+        details: { type: string }
+        status: { type: string, enum: [open, resolved] }
+        resolution: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: [string, 'null'], format: date-time }
+
+    Rating:
+      type: object
+      required: [agreement_id, rater_id, ratee_id, stars]
+      properties:
+        agreement_id: { type: string, format: uuid }
+        rater_id: { type: string, format: uuid }
+        ratee_id: { type: string, format: uuid }
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        created_at: { type: string, format: date-time }
+
+    # ── verifications ──
+    Verification:
+      type: object
+      description: No raw ID number and no image bytes are ever returned.
+      required: [id, user_id, id_type, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        id_type: { type: string, enum: [ghana_card, voter, passport] }
+        status: { type: string, enum: [pending, approved, rejected] }
+        has_image:
+          type: boolean
+          description: Fetch via the image endpoint, which signs a short-lived URL.
+        reviewed_by: { type: [string, 'null'], format: uuid }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        reason:
+          type: [string, 'null']
+          description: Set when rejected.
+        created_at: { type: string, format: date-time }
+
+    # ── sync ──
+    SyncOpType:
+      type: string
+      enum: [APPLY, COMPLETE, PAID, REPORT, RATE, REGISTER_WORKER]
+      description: |
+        Each type maps to the **same module use case** the HTTP route calls —
+        never a parallel implementation (`AGENTS.md` rule 3).
+        `REGISTER_WORKER` is agent-mode assisted registration (Android only).
+
+    SyncOp:
+      type: object
+      required: [id, type, payload]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Idempotency key, generated on the client.
+        type: { $ref: '#/components/schemas/SyncOpType' }
+        created_at:
+          type: string
+          format: date-time
+          description: When the user acted offline. Informational only — the
+            server never uses a client clock for ordering.
+        payload:
+          type: object
+          description: Shape depends on `type`.
+          additionalProperties: true
+
+    SyncResult:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Echoes the op id so the client can clear its outbox row.
+        status: { type: string, enum: [ok, rejected] }
+        reason:
+          $ref: '#/components/schemas/ErrorCode'
+          description: Set when rejected. Shown to the user in plain language.
+        entity_type:
+          type: string
+          enum: [application, completion, report, rating, user]
+        entity:
+          type: object
+          description: The server's version of the row. Overwrites the local copy.
+          additionalProperties: true

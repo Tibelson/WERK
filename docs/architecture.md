@@ -112,26 +112,45 @@ Accepting an applicant must run in a **DB transaction** with a slot check so the
 ## 6. API (REST, versioned)
 
 ```
-POST /v1/auth/otp/request          {phone}
-POST /v1/auth/otp/verify           {phone, code} → {accessToken, refreshToken}
-GET  /v1/jobs?category=&area=&from=&cursor=&fields=compact
+POST /v1/auth/otp/request           {phone}
+POST /v1/auth/otp/verify            {phone, code} → {access_token, refresh_token}
+POST /v1/auth/token/refresh         {refresh_token} → rotated pair
+GET  /v1/jobs?category=&area=&from=&min_pay_pesewas=&verified_only=&cursor=&fields=compact
 GET  /v1/jobs/:id
 POST /v1/jobs                       (poster)
+GET  /v1/jobs/:id/applications      (poster) applicant list
 POST /v1/jobs/:id/applications      Idempotency-Key header
-POST /v1/applications/:id/accept    (poster)
+POST /v1/applications/:id/accept    (poster) Idempotency-Key — transactional slot check
 POST /v1/applications/:id/reject
+POST /v1/applications/:id/withdraw  (worker, before acceptance)
+GET  /v1/me
 GET  /v1/me/applications
 GET  /v1/me/agreements
+GET  /v1/agreements/:id
 POST /v1/agreements/:id/complete    Idempotency-Key
-POST /v1/agreements/:id/paid
+POST /v1/agreements/:id/paid        Idempotency-Key  {declaration}
 POST /v1/agreements/:id/reports     Idempotency-Key
-POST /v1/agreements/:id/ratings
+POST /v1/agreements/:id/ratings     Idempotency-Key
 POST /v1/verifications              multipart (ID image, compressed client-side)
 POST /v1/sync                       batch of queued offline ops
 GET  /v1/sync/changes?since=<cursor>
+
+admin (staff only, every action audited)
+GET  /v1/admin/verifications?status=pending
+GET  /v1/admin/verifications/:id/image      → short-lived signed URL
+POST /v1/admin/verifications/:id/decision   {decision, reason}
+GET  /v1/admin/reports?status=open&type=
+POST /v1/admin/reports/:id/resolve          {resolution}
+
+not yet in openapi.yaml (Stage 7 — aggregator not chosen)
 POST /ussd/callback                 (aggregator → us)
 POST /sms/inbound                   (optional SMS replies)
 ```
+
+The machine-readable contract is **`openapi.yaml`** — it is authoritative, and
+this list is the overview. The USSD and SMS webhooks are deliberately absent
+from it: their payload shape is defined by whichever aggregator we get sandbox
+access to (§3), and guessing it would be worse than an explicit gap.
 
 **Payload discipline:** `fields=compact` returns only what a list row needs (~200 bytes per job). Use cursor pagination with a page size of 20 and gzip/brotli enabled.
 
