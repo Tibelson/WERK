@@ -51,7 +51,7 @@ flowchart LR
 
 | Layer | Choice | Why |
 |---|---|---|
-| Backend | **Node.js + TypeScript (NestJS or Express)** | One language with the web; good aggregator SDKs |
+| Backend | **Node.js + TypeScript (NestJS or Express)** | One language with the web; good aggregator SDKs. Single-language backend confirmed in `adr/adr-005-backend-implementation-language.md` |
 | DB | **PostgreSQL** (+ PostGIS optional for "near me") | Relational data, transactions for accepting applicants |
 | Cache/session | **Redis** | USSD session state, OTP codes, rate limiting |
 | Web | **Next.js (or React + Vite) as a PWA** | Poster dashboard + admin; service worker for caching |

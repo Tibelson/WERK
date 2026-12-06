@@ -220,3 +220,5 @@ This follows the article's guidance to optimise for the next real change rather 
 - **Revisit this decision** if a capability develops very different scaling, availability or deployment needs.
 
 **Next ADRs:** ADR-002 authentication (OTP + tokens), ADR-003 offline sync & idempotency, ADR-004 payment integration (if moving beyond records).
+
+**Accepted since:** ADR-005 backend implementation language — one language (Node + TypeScript), no Rust/C++ components. Applies this ADR's overhead-at-team-scale reasoning to the language choice.
