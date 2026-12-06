@@ -50,8 +50,48 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+    <>
+      {/* Phone: cards. A table at 360px forces horizontal scrolling to reach
+          "starts" and "slots" — the two things a poster actually checks — and
+          many posters have no laptop (rules/web.md). */}
+      <ul className="sm:hidden">
+        {jobs.map((job) => {
+          const remaining = job.slots_remaining ?? 0;
+          return (
+            <li key={job.id} className="border-b border-gray-100 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <Link
+                  href={`/jobs/${job.id}`}
+                  className="font-medium text-brand-700 underline-offset-2 hover:underline"
+                >
+                  {job.title}
+                </Link>
+                <Badge
+                  tone={slotsTone(remaining)}
+                  srText={
+                    remaining === 0
+                      ? 'All slots filled'
+                      : `${remaining} ${remaining === 1 ? 'slot' : 'slots'} still open`
+                  }
+                >
+                  {remaining === 0 ? 'Filled' : `${remaining} left`}
+                </Badge>
+              </div>
+              <p className="mt-1 text-sm text-gray-700">
+                <Pay pesewas={job.pay_amount_pesewas} unit={job.pay_unit} />
+              </p>
+              <p className="mt-0.5 text-sm text-gray-600">
+                {job.area} · {formatWhen(job.starts_at)}
+              </p>
+              <p className="mt-0.5 font-mono text-xs text-gray-500">{job.short_code ?? '—'}</p>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Tablet and up: a real table, better for scanning many jobs at once. */}
+      <div className="hidden overflow-x-auto sm:block">
+      <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">
           Your posted jobs, with pay, location, start time and remaining slots.
         </caption>
@@ -112,6 +152,7 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
