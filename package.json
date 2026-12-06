@@ -1,0 +1,34 @@
+{
+  "name": "werk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WERK — short-term work marketplace for Ghana. Monorepo root.",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "db:up": "docker compose -f infra/docker-compose.yml up -d",
+    "db:down": "docker compose -f infra/docker-compose.yml down",
+    "db:reset": "docker compose -f infra/docker-compose.yml down -v && docker compose -f infra/docker-compose.yml up -d",
+    "db:psql": "PGPASSWORD=werk psql -h localhost -U werk -d werk",
+    "mock": "prism mock openapi.yaml -p 4010",
+    "api:types": "openapi-typescript openapi.yaml -o web/src/lib/api/schema.d.ts",
+    "api:lint": "redocly lint openapi.yaml",
+    "web:dev": "npm run dev -w web",
+    "web:build": "npm run build -w web",
+    "web:test": "npm run test -w web",
+    "typecheck": "npm run typecheck -w web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.5.0",
+    "@stoplight/prism-cli": "^5.16.0",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.2",
+    "typescript": "~5.9.3"
+  }
+}

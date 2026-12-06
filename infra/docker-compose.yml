@@ -1,0 +1,45 @@
+# WERK local services. Start with:
+#   docker compose -f infra/docker-compose.yml up -d
+#
+# Dev credentials only. Nothing here is used in a deployed environment.
+name: werk
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: werk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: werk
+      POSTGRES_PASSWORD: werk
+      POSTGRES_DB: werk
+      # Deterministic collation so ordering matches between machines.
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - werk-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U werk -d werk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # USSD session state, OTP codes and rate limiting (architecture.md §3).
+  redis:
+    image: redis:7-alpine
+    container_name: werk-redis
+    restart: unless-stopped
+    # No persistence: everything in Redis is short-lived by design and
+    # must be safe to lose. OTPs and USSD sessions expire in minutes.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  werk-pgdata:
