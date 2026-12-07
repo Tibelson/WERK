@@ -133,7 +133,7 @@ Express 5 HTTP channel plus the sync channel. 37 tests pass against real Postgre
 |---|---|---|
 | 1 | Slot limit under concurrency | ✅ passing |
 | 2 | Idempotent sync | ✅ passing |
-| 3 | Offline apply → exactly one row | 🟡 **server half** passing; the client half needs Android/iOS (Stages 5–6) |
+| 3 | Offline apply → exactly one row | 🟡 **server half** passing; **Android client half** passing (Stage 5); iOS pending (Stage 6) |
 | 4 | USSD screen ≤ 160 chars | ⬜ no USSD screens exist yet (Stage 7) |
 | 5 | Payment mismatch opens a report | ✅ passing |
 
@@ -197,11 +197,48 @@ npm run api:proxy            # prism PROXY on 4020 (validates the backend)
 | `POST .../applications` and `.../ratings` returned **raw database rows**, sending `message: null` where the contract promises a string | Both routed through serializers; a `rating` serializer was added |
 | An e2e assertion scoped to the table passed on desktop and failed on a phone | Assertions filter to what is **visible**, since both views are in the DOM |
 
-## Stage 5 — Android
+## Stage 5 — Android 🟡 worker journey done
 
-Primary client. Kotlin + Compose, Room as source of truth, WorkManager outbox.
-Codes against the mock at `http://10.0.2.2:4010` until endpoints are live.
-SDK at `~/Library/Android/sdk`; emulator AVD `werk_pixel` (Android 36, x86_64).
+Primary client in `android/`. Kotlin 2.2 + Compose + Material 3, minSdk 24, target/compile 36,
+AGP 8.13, Gradle wrapper 8.14.3. Room is the source of truth; a WorkManager outbox pushes to
+`POST /v1/sync` and pulls `GET /v1/sync/changes` with the opaque cursor.
+
+```bash
+cd android
+./gradlew assembleDebug testDebugUnitTest            # ANDROID_HOME=~/Library/Android/sdk
+./gradlew installDebug                               # API defaults to http://10.0.2.2:3001
+./gradlew installDebug -Pwerk.apiBaseUrl=http://10.0.2.2:4010   # prism mock instead
+```
+
+| Piece | State |
+|---|---|
+| Phone → OTP sign-in, `dev_code` behind a DEV banner (debug builds only) | ✅ |
+| Jobs list (`fields=compact`, no images), job detail, apply | ✅ |
+| My work: Applied · Upcoming · Completed tabs | ✅ |
+| Agreement card: call poster, location, confirm done, paid / not paid, report | ✅ built; ⬜ not yet exercised end to end (needs a poster to accept on the emulator) |
+| Offline: Room + outbox in one transaction, `Pending sync` until a server result, rejected ops keep their reason | ✅ |
+| Offline banner "Last updated 10:42 · Offline", Snackbar on sync results | ✅ |
+| Unit tests: sync engine (mandatory test 3 client half, lost-response replay, independent rejection, cursor paging), ViewModels, money/phone | ✅ 10 passing |
+| Release APK (R8 + resource shrinking) | ✅ 1.7 MB (budget 10 MB) |
+| Post a job, applicants, verification, agent mode, alerts/FCM, SMS Retriever, Baseline Profile | ⬜ not started |
+
+**Verified on the `werk_pixel` emulator against the local backend** (2026-12-07): sign-in →
+browse → airplane mode → apply (shows *Pending sync*) → `am kill` → airplane mode off →
+WorkManager relaunched the process and synced → exactly one `applications` row, id = the
+client UUID, channel `android`; the app then showed *Sent · waiting for the poster*.
+Also checked at 200% font scale.
+
+Notes
+- The emulator run used a sync-capable backend on port 3002 because `main` lacked `/v1/sync`
+  at the time. `main` now has it, so the default 3001 works.
+- A *force-stop* (Settings → Force stop) parks WorkManager until the app is opened again — that
+  is Android policy; the outbox survives and syncs on next launch.
+- Tokens are in app-private SharedPreferences; moving them to Keystore-backed storage is open.
+- `ExistingWorkPolicy.APPEND_OR_REPLACE` instead of docs' `KEEP`, so an op queued while a sync is
+  running still gets its own run.
+- Dependencies (each justified): OkHttp + kotlinx.serialization (no Retrofit for 6 calls), Room,
+  WorkManager, Navigation-Compose, material-icons-core, desugar_jdk_libs (`java.time` on API 24).
+  No Hilt (manual DI in `AppContainer`), no Coil (no images yet).
 
 ## Stage 6 — iOS
 

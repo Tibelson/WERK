@@ -1,0 +1,114 @@
+package com.werk.core.database
+
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface JobDao {
+    @Query("SELECT * FROM jobs WHERE status = 'open' ORDER BY startsAt DESC")
+    fun observeOpen(): Flow<List<JobEntity>>
+
+    @Query("SELECT * FROM jobs WHERE id = :id")
+    fun observe(id: String): Flow<JobEntity?>
+
+    @Query("SELECT * FROM jobs WHERE id = :id")
+    suspend fun get(id: String): JobEntity?
+
+    @Upsert
+    suspend fun upsert(job: JobEntity)
+
+    @Query("DELETE FROM jobs")
+    suspend fun clear()
+}
+
+data class ApplicationWithJob(
+    @Embedded val application: ApplicationEntity,
+    val jobTitle: String?,
+    val jobPayPesewas: Long?,
+    val jobPayUnit: String?,
+    val jobArea: String?,
+    val jobStartsAt: String?,
+)
+
+@Dao
+interface ApplicationDao {
+    @Query(
+        """SELECT a.*, j.title AS jobTitle, j.payAmountPesewas AS jobPayPesewas, j.payUnit AS jobPayUnit,
+                  j.area AS jobArea, j.startsAt AS jobStartsAt
+           FROM applications a LEFT JOIN jobs j ON j.id = a.jobId
+           WHERE a.workerId = :workerId ORDER BY a.createdAt DESC""",
+    )
+    fun observeMine(workerId: String): Flow<List<ApplicationWithJob>>
+
+    @Query("SELECT * FROM applications WHERE jobId = :jobId AND workerId = :workerId ORDER BY createdAt DESC LIMIT 1")
+    fun observeForJob(jobId: String, workerId: String): Flow<ApplicationEntity?>
+
+    @Query("SELECT * FROM applications WHERE id = :id")
+    suspend fun get(id: String): ApplicationEntity?
+
+    @Upsert
+    suspend fun upsert(app: ApplicationEntity)
+
+    @Query("DELETE FROM applications")
+    suspend fun clear()
+}
+
+@Dao
+interface AgreementDao {
+    @Query("SELECT * FROM agreements WHERE workerId = :userId OR posterId = :userId ORDER BY startsAt")
+    fun observeMine(userId: String): Flow<List<AgreementEntity>>
+
+    @Query("SELECT * FROM agreements WHERE id = :id")
+    suspend fun get(id: String): AgreementEntity?
+
+    @Upsert
+    suspend fun upsert(a: AgreementEntity)
+
+    @Query("DELETE FROM agreements")
+    suspend fun clear()
+}
+
+@Dao
+interface OutboxDao {
+    @Query("SELECT * FROM outbox WHERE status = 'pending' ORDER BY createdAt LIMIT :limit")
+    suspend fun pending(limit: Int): List<OutboxOp>
+
+    @Query("SELECT * FROM outbox ORDER BY createdAt")
+    fun observeAll(): Flow<List<OutboxOp>>
+
+    @Query("SELECT COUNT(*) FROM outbox WHERE status = 'pending'")
+    fun observePendingCount(): Flow<Int>
+
+    @Upsert
+    suspend fun upsert(op: OutboxOp)
+
+    @Query("UPDATE outbox SET attempts = attempts + 1 WHERE id IN (:ids)")
+    suspend fun markAttempt(ids: List<String>)
+
+    @Query("UPDATE outbox SET status = 'rejected', reason = :reason WHERE id = :id")
+    suspend fun markRejected(id: String, reason: String)
+
+    @Query("DELETE FROM outbox WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM outbox")
+    suspend fun clear()
+}
+
+@Dao
+interface MetaDao {
+    @Query("SELECT value FROM sync_meta WHERE `key` = :key")
+    suspend fun get(key: String): String?
+
+    @Query("SELECT value FROM sync_meta WHERE `key` = :key")
+    fun observe(key: String): Flow<String?>
+
+    @Upsert
+    suspend fun put(meta: SyncMeta)
+
+    @Query("DELETE FROM sync_meta")
+    suspend fun clear()
+}
