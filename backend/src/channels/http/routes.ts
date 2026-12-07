@@ -10,6 +10,8 @@ import * as payments from '../../modules/payments/index.ts';
 import * as notifications from '../../modules/notifications/index.ts';
 import { authenticate, requireRole, handle, idempotencyKey, param } from './middleware.ts';
 import * as s from './serializers.ts';
+import { PAGE_SIZE, decodePageCursor, toPage } from './paging.ts';
+import { afterAccepted, afterRejected, afterPayment, afterReportResolved } from '../after-commit.ts';
 
 /**
  * HTTP routes.
@@ -62,6 +64,51 @@ export function createRoutes(providers: Providers): Router {
       if (!user) throw new NotFound();
       const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
       res.json(s.me(user, stats));
+    }),
+  );
+
+  r.patch(
+    '/me',
+    authenticate,
+    handle(async (req, res) => {
+      const { user, stats } = await withTransaction(async (tx) => {
+        const u = await identity.updateMe(tx, req.user!.id, req.body);
+        return { user: u, stats: await identity.getWorkerStats(tx, u.id) };
+      });
+      res.json(s.me(user, stats));
+    }),
+  );
+
+  r.put(
+    '/me/devices',
+    authenticate,
+    handle(async (req, res) => {
+      await withTransaction((tx) => notifications.registerDevice(tx, req.user!.id, req.body));
+      res.status(204).end();
+    }),
+  );
+
+  r.delete(
+    '/me/devices',
+    authenticate,
+    handle(async (req, res) => {
+      await withTransaction((tx) => notifications.unregisterDevice(tx, req.user!.id, req.body));
+      res.status(204).end();
+    }),
+  );
+
+  // ──────────────────────────── agent ────────────────────────────
+  r.get(
+    '/agent/workers',
+    authenticate,
+    requireRole('agent'),
+    handle(async (req, res) => {
+      const before = decodePageCursor(req.query.cursor);
+      const rows = await withTransaction((tx) =>
+        identity.listRegisteredWorkers(tx, req.user!.id, PAGE_SIZE + 1, before),
+      );
+      const page = toPage(rows, (w) => ({ t: w.page_t, id: w.id }));
+      res.json({ items: page.items.map(s.registeredWorker), next_cursor: page.next_cursor });
     }),
   );
 
@@ -264,23 +311,7 @@ export function createRoutes(providers: Providers): Router {
       // Notify AFTER the transaction commits. A failed SMS must never roll
       // back an acceptance the worker is relying on (ADR-001 §2.3).
       const agreement = outcome.result as jobs.Agreement;
-      await withTransaction(async (tx) => {
-        const worker = await identity.getUser(tx, agreement.worker_id);
-        if (!worker) return;
-        await notifications.notify(tx, providers, {
-          eventKey: `accept:${agreement.id}`,
-          event: {
-            kind: 'application_accepted',
-            to: { userId: worker.id, phone: worker.phone },
-            jobTitle: agreement.job_title,
-            shortCode: agreement.short_code,
-            startsAt: new Date(agreement.starts_at),
-            area: agreement.location_text,
-            payPesewas: agreement.pay_amount_pesewas,
-            payUnit: agreement.pay_unit,
-          },
-        });
-      });
+      await afterAccepted(providers, agreement);
 
       res.status(201).json(s.agreement(agreement));
     }),
@@ -296,6 +327,7 @@ export function createRoutes(providers: Providers): Router {
           actorId: req.user!.id,
         }),
       );
+      await afterRejected(providers, app);
       res.json(s.application(app));
     }),
   );
@@ -399,6 +431,7 @@ export function createRoutes(providers: Providers): Router {
         });
         return;
       }
+      await afterPayment(providers, a, String(req.body?.declaration));
       const open = await withTransaction((tx) => tasks.hasOpenReport(tx, a.id));
       const c = await withTransaction((tx) => tasks.getCompletion(tx, a.id));
       res.json(s.completion(c, open));
@@ -549,6 +582,7 @@ export function createRoutes(providers: Providers): Router {
         });
         return resolved;
       });
+      await afterReportResolved(providers, report);
       res.json(s.report(report));
     }),
   );

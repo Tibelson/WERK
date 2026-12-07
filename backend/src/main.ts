@@ -1,11 +1,12 @@
 import { createApp } from './app.ts';
+import { createProviders } from './platform/providers/create.ts';
 import { config } from './platform/config.ts';
 import { logger } from './platform/log.ts';
 import { closePool } from './platform/db/pool.ts';
 import { up } from './platform/db/migrate.ts';
 
 const c = config();
-const app = createApp();
+const app = createApp(createProviders(c));
 
 // Apply pending migrations at boot. Fine at this scale and it removes a whole
 // class of "works on my machine" — the schema always matches the code.

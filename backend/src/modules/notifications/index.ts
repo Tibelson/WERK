@@ -1,6 +1,8 @@
+import { z } from 'zod';
 import type { Tx } from '../../platform/db/pool.ts';
 import { logger, maskPhone } from '../../platform/log.ts';
-import type { Providers } from '../../platform/providers/index.ts';
+import type { Providers, PushTarget } from '../../platform/providers/index.ts';
+import { config } from '../../platform/config.ts';
 import * as identity from '../identity/index.ts';
 
 /**
@@ -18,7 +20,8 @@ export type NotifyEvent =
   | { kind: 'application_accepted'; to: { userId: string; phone: string }; jobTitle: string; shortCode: string; startsAt: Date; area: string; payPesewas: number; payUnit: string }
   | { kind: 'application_rejected'; to: { userId: string; phone: string }; jobTitle: string }
   | { kind: 'payment_marked'; to: { userId: string; phone: string }; jobTitle: string }
-  | { kind: 'report_resolved'; to: { userId: string; phone: string }; resolution: string };
+  | { kind: 'report_resolved'; to: { userId: string; phone: string }; resolution: string }
+  | { kind: 'worker_registered'; to: { userId: string; phone: string }; agentName: string };
 
 function formatGhs(pesewas: number): string {
   return `GHS ${Math.floor(pesewas / 100)}.${String(pesewas % 100).padStart(2, '0')}`;
@@ -62,6 +65,13 @@ function render(event: NotifyEvent): { template: string; body: string } {
         template: 'report_resolved',
         body: `WERK: Your reported problem has been reviewed. ${event.resolution.slice(0, 90)}`,
       };
+    case 'worker_registered':
+      // The consent check: the account does nothing until the owner of this
+      // phone confirms (architecture.md §8.2).
+      return {
+        template: 'worker_registered',
+        body: `WERK: ${event.agentName.slice(0, 30)} registered you for WERK jobs. To confirm, dial ${config().USSD_CODE} and choose 5. Not you? Ignore this.`,
+      };
   }
 }
 
@@ -76,11 +86,15 @@ function render(event: NotifyEvent): { template: string; body: string } {
  */
 export async function notify(
   tx: Tx,
-  providers: Pick<Providers, 'sms'>,
+  providers: Pick<Providers, 'sms'> & Partial<Pick<Providers, 'push'>>,
   args: { eventKey: string; event: NotifyEvent },
 ): Promise<{ status: 'sent' | 'failed' | 'duplicate' }> {
   const { template, body } = render(args.event);
   const recipient = args.event.to;
+
+  // Push goes to app users with a registered device; SMS always goes, because
+  // it is the channel that reaches every phone (USSD users have no app).
+  if (providers.push) await pushToDevices(tx, providers.push, args.eventKey, template, recipient.userId, body);
 
   // Claim the send first. If the row already exists this op has run before.
   const claim = await tx.query(
@@ -169,6 +183,78 @@ export async function listNotifications(
     `SELECT template, status, created_at FROM notification_log
      WHERE recipient_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [recipientId, limit],
+  );
+  return rows;
+}
+
+async function pushToDevices(
+  tx: Tx,
+  push: Providers['push'],
+  eventKey: string,
+  template: string,
+  userId: string,
+  body: string,
+): Promise<void> {
+  const targets = await listDevices(tx, userId);
+  if (targets.length === 0) return;
+  const pushTemplate = `${template}.push`;
+  const claim = await tx.query(
+    `INSERT INTO notification_log (recipient_id, channel, template, event_key, status)
+     VALUES ($1, 'push', $2, $3, 'queued')
+     ON CONFLICT (event_key, recipient_id, template) DO NOTHING
+     RETURNING id`,
+    [userId, pushTemplate, eventKey],
+  );
+  if (claim.rows.length === 0) return;
+  const logId = (claim.rows[0] as { id: string }).id;
+  try {
+    await push.send({ userId, targets, title: 'WERK', body: body.replace(/^WERK: /, '') });
+    await tx.query(
+      `UPDATE notification_log SET status = 'sent', attempts = attempts + 1, updated_at = now() WHERE id = $1`,
+      [logId],
+    );
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'unknown';
+    await tx.query(
+      `UPDATE notification_log SET status = 'failed', failure_reason = $2,
+              attempts = attempts + 1, updated_at = now() WHERE id = $1`,
+      [logId, reason],
+    );
+    logger.warn({ event: 'push.failed', template, userId, reason }, 'push failed; business write unaffected');
+  }
+}
+
+// ─────────────────────────────── device tokens ───────────────────────────────
+
+const deviceInput = z.object({
+  platform: z.enum(['android', 'ios']),
+  token: z.string().min(1).max(4096),
+});
+
+/**
+ * Register a push token. Upserts by token: a token belongs to one user at a
+ * time, so a shared phone that changes hands moves to the new user.
+ */
+export async function registerDevice(tx: Tx, userId: string, raw: unknown): Promise<void> {
+  const i = deviceInput.parse(raw);
+  await tx.query(
+    `INSERT INTO device_tokens (token, user_id, platform) VALUES ($1,$2,$3)
+     ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id,
+       platform = EXCLUDED.platform, updated_at = now()`,
+    [i.token, userId, i.platform],
+  );
+}
+
+/** Remove a token, only if it is the caller's. */
+export async function unregisterDevice(tx: Tx, userId: string, raw: unknown): Promise<void> {
+  const token = z.object({ token: z.string().min(1).max(4096) }).parse(raw).token;
+  await tx.query('DELETE FROM device_tokens WHERE token = $1 AND user_id = $2', [token, userId]);
+}
+
+export async function listDevices(tx: Tx, userId: string): Promise<PushTarget[]> {
+  const { rows } = await tx.query<PushTarget>(
+    'SELECT platform, token FROM device_tokens WHERE user_id = $1',
+    [userId],
   );
   return rows;
 }

@@ -24,7 +24,8 @@ export type ErrorCode =
   | 'NOT_COMPLETED'
   | 'REPORT_OPEN'
   | 'IMAGE_TOO_LARGE'
-  | 'CONSENT_REQUIRED';
+  | 'CONSENT_REQUIRED'
+  | 'PHONE_TAKEN';
 
 export class DomainError extends Error {
   readonly code: ErrorCode;
@@ -103,6 +104,12 @@ export class ReportOpen extends DomainError {
 export class ConsentRequired extends DomainError {
   constructor(message = 'Please agree before continuing.') {
     super('CONSENT_REQUIRED', message, 400);
+  }
+}
+
+export class PhoneTaken extends DomainError {
+  constructor(message = 'That number already has a WERK account.') {
+    super('PHONE_TAKEN', message, 409, 'phone');
   }
 }
 

@@ -16,6 +16,10 @@ export type User = {
   verification_tier: Tier;
   area: string | null;
   lang: string;
+  created_via: 'app' | 'web' | 'ussd' | 'agent';
+  agent_id: string | null;
+  /** NULL only for an agent-registered worker who has not yet proved the phone is theirs. */
+  confirmed_at: Date | null;
   created_at: Date;
 };
 
@@ -69,11 +73,17 @@ export async function setTier(tx: Tx, userId: string, tier: Tier): Promise<void>
   ]);
 }
 
-export type WorkerStats = { rating_avg: number | null; jobs_completed: number };
+export type WorkerStats = {
+  rating_avg: number | null;
+  jobs_completed: number;
+  categories: string[];
+  bio: string | null;
+};
 
 export async function findWorkerStats(tx: Tx, userId: string): Promise<WorkerStats | null> {
   const { rows } = await tx.query<WorkerStats>(
-    'SELECT rating_avg, jobs_completed FROM worker_profiles WHERE user_id = $1',
+    // numeric comes back from pg as a string; cast so callers get a number.
+    'SELECT rating_avg::float8 AS rating_avg, jobs_completed, categories, bio FROM worker_profiles WHERE user_id = $1',
     [userId],
   );
   return rows[0] ?? null;
@@ -233,4 +243,102 @@ export async function incrementJobsCompleted(tx: Tx, userId: string): Promise<vo
     'UPDATE worker_profiles SET jobs_completed = jobs_completed + 1, updated_at = now() WHERE user_id = $1',
     [userId],
   );
+}
+
+// ─────────────────────────────── profile ───────────────────────────────
+
+const USER_COLS = ['name', 'area', 'lang'] as const;
+
+/** Change only the fields given. Column names come from a fixed list, never from input. */
+export async function updateUserFields(
+  tx: Tx,
+  userId: string,
+  f: { name?: string; area?: string; lang?: string },
+): Promise<void> {
+  const sets: string[] = [];
+  const vals: unknown[] = [userId];
+  for (const col of USER_COLS) {
+    if (f[col] === undefined) continue;
+    vals.push(f[col]);
+    sets.push(`${col} = $${vals.length}`);
+  }
+  if (sets.length === 0) return;
+  await tx.query(`UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, vals);
+}
+
+export async function updateWorkerProfile(
+  tx: Tx,
+  userId: string,
+  f: { categories?: string[]; bio?: string | null },
+): Promise<void> {
+  const sets: string[] = [];
+  const vals: unknown[] = [userId];
+  if (f.categories !== undefined) {
+    vals.push(f.categories);
+    sets.push(`categories = $${vals.length}`);
+  }
+  if (f.bio !== undefined) {
+    vals.push(f.bio);
+    sets.push(`bio = $${vals.length}`);
+  }
+  if (sets.length === 0) return;
+  await tx.query(
+    `UPDATE worker_profiles SET ${sets.join(', ')}, updated_at = now() WHERE user_id = $1`,
+    vals,
+  );
+}
+
+// ──────────────────────────── agent registration ────────────────────────────
+
+/** An unconfirmed worker created by an agent. The id is the client op id. */
+export async function insertAgentWorker(
+  tx: Tx,
+  w: { id: string; phone: string; name: string; area: string; agentId: string; categories: string[] },
+): Promise<User> {
+  const { rows } = await tx.query<User>(
+    `INSERT INTO users (id, phone, name, area, role, created_via, agent_id, confirmed_at)
+     VALUES ($1,$2,$3,$4,'worker','agent',$5,NULL) RETURNING *`,
+    [w.id, w.phone, w.name, w.area, w.agentId],
+  );
+  await tx.query('INSERT INTO worker_profiles (user_id, categories) VALUES ($1,$2)', [
+    w.id,
+    w.categories,
+  ]);
+  return rows[0]!;
+}
+
+/** Mark the phone as proven. A no-op for anyone already confirmed. */
+export async function confirmUser(tx: Tx, userId: string): Promise<boolean> {
+  const { rowCount } = await tx.query(
+    'UPDATE users SET confirmed_at = now(), updated_at = now() WHERE id = $1 AND confirmed_at IS NULL',
+    [userId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export type RegisteredWorkerRow = User & { categories: string[]; page_t: string };
+
+/** Workers an agent registered, newest first, keyset-paged on (created_at, id). */
+export async function listWorkersByAgent(
+  tx: Tx,
+  agentId: string,
+  limit: number,
+  before: { t: string; id: string } | null,
+): Promise<RegisteredWorkerRow[]> {
+  const vals: unknown[] = [agentId];
+  let where = '';
+  if (before) {
+    vals.push(before.t, before.id);
+    where = 'AND (u.created_at, u.id) < ($2::timestamptz, $3::uuid)';
+  }
+  vals.push(limit);
+  const { rows } = await tx.query<RegisteredWorkerRow>(
+    `SELECT u.*, coalesce(w.categories, '{}') AS categories,
+            to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS page_t
+     FROM users u LEFT JOIN worker_profiles w ON w.user_id = u.id
+     WHERE u.agent_id = $1 ${where}
+     ORDER BY u.created_at DESC, u.id DESC LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
 }

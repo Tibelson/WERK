@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { withTransaction } from '../../platform/db/pool.ts';
+import type { Providers } from '../../platform/providers/index.ts';
 import { authenticate, handle } from '../http/middleware.ts';
 import { syncOp, runSyncOp, type SyncResult } from './ops.ts';
 import { pullChanges } from './changes.ts';
@@ -14,7 +15,7 @@ import { pullChanges } from './changes.ts';
 
 const pushBody = z.object({ ops: z.array(syncOp).min(1).max(50) });
 
-export function createSyncRoutes(): Router {
+export function createSyncRoutes(providers: Providers): Router {
   const r = Router();
 
   r.post(
@@ -26,7 +27,7 @@ export function createSyncRoutes(): Router {
       // (apply, then report on the agreement it produced), and the results
       // must come back in request order anyway.
       const results: SyncResult[] = [];
-      for (const op of ops) results.push(await runSyncOp(op, req.user!.id));
+      for (const op of ops) results.push(await runSyncOp(op, req.user!.id, providers));
       res.json({ results });
     }),
   );

@@ -1,6 +1,7 @@
 import type * as jobs from '../../modules/jobs/index.ts';
 import type * as identity from '../../modules/identity/index.ts';
 import type * as tasks from '../../modules/tasks/index.ts';
+import { maskPhone } from '../../platform/log.ts';
 
 /**
  * Shape module output into the wire format defined by `openapi.yaml`.
@@ -194,7 +195,7 @@ export function verification(v: Jsonified<identity.Verification>) {
 
 export function me(
   user: identity.User,
-  stats: { rating_avg: number | null; jobs_completed: number } | null,
+  stats: Partial<identity.WorkerStats> | null,
 ) {
   return {
     id: user.id,
@@ -204,8 +205,26 @@ export function me(
     verification_tier: user.verification_tier,
     area: user.area ?? undefined,
     lang: user.lang,
-    rating_avg: stats?.rating_avg ?? null,
+    categories: stats?.categories ?? [],
+    rating_avg: stats?.rating_avg == null ? null : Number(stats.rating_avg),
     jobs_completed: stats?.jobs_completed ?? 0,
+    bio: stats?.bio ?? null,
+  };
+}
+
+/**
+ * A worker an agent registered. The phone is masked: an agent registers
+ * people, it does not collect a contact list (privacy-review).
+ */
+export function registeredWorker(w: identity.User & { categories: string[] }) {
+  return {
+    id: w.id,
+    name: w.name ?? '',
+    phone_masked: maskPhone(w.phone),
+    area: w.area ?? '',
+    categories: w.categories,
+    status: w.confirmed_at ? ('active' as const) : ('pending_confirmation' as const),
+    created_at: iso(w.created_at)!,
   };
 }
 

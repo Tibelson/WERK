@@ -2,7 +2,14 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Tx } from '../../platform/db/pool.ts';
 import { config } from '../../platform/config.ts';
-import { NotFound, NotAllowed, OtpInvalid, RateLimited, ConsentRequired } from '../../platform/errors.ts';
+import {
+  NotFound,
+  NotAllowed,
+  OtpInvalid,
+  RateLimited,
+  ConsentRequired,
+  PhoneTaken,
+} from '../../platform/errors.ts';
 import { logger, maskPhone } from '../../platform/log.ts';
 import * as repo from './repo.ts';
 import { generateCode, hashCode, verifyCode } from './otp.ts';
@@ -15,7 +22,7 @@ import { issueTokens, verifyToken } from './tokens.ts';
  * phone number, an ID number or a code in plain text (AGENTS.md rule 8).
  */
 
-export type { User, Verification, Role, Tier } from './repo.ts';
+export type { User, Verification, Role, Tier, WorkerStats, RegisteredWorkerRow } from './repo.ts';
 export { verifyToken, issueTokens } from './tokens.ts';
 
 const phoneSchema = z.string().regex(/^\+233[0-9]{9}$/, 'Enter a Ghana phone number');
@@ -90,9 +97,15 @@ export async function verifyOtp(
   // Single use: consume before issuing, so a replayed request cannot reuse it.
   await repo.consumeOtp(tx, otp.id);
 
-  const user =
+  let user =
     (await repo.findUserByPhone(tx, i.phone)) ??
     (await repo.insertUser(tx, { phone: i.phone, role: i.role ?? 'worker' }));
+
+  // A correct OTP proves the phone is theirs: this is how an agent-registered
+  // worker confirms their account (architecture.md §8.2).
+  if (!user.confirmed_at && (await repo.confirmUser(tx, user.id))) {
+    user = (await repo.findUser(tx, user.id))!;
+  }
 
   logger.info(
     { event: 'otp.verified', userId: user.id, phone: maskPhone(i.phone) },
@@ -198,3 +211,121 @@ export {
   setWorkerRating,
   incrementJobsCompleted,
 } from './repo.ts';
+
+// ─────────────────────────────── profile ───────────────────────────────
+
+/** Mirrors the `Category` enum in openapi.yaml. */
+export const CATEGORIES = [
+  'hospitality',
+  'events',
+  'retail',
+  'cleaning',
+  'moving',
+  'errands',
+  'stocktaking',
+  'other',
+] as const;
+
+const categorySchema = z.enum(CATEGORIES);
+
+const updateMeInput = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    area: z.string().trim().min(1).max(80).optional(),
+    lang: z.enum(['en']).optional(),
+    categories: z
+      .array(categorySchema)
+      .max(5)
+      .refine((a) => new Set(a).size === a.length, 'Each category once')
+      .optional(),
+    bio: z.string().trim().max(280).nullable().optional(),
+  })
+  .strict()
+  .refine((o) => Object.keys(o).length > 0, 'Nothing to change');
+
+/** Edit the signed-in user's own profile. Phone and role never change here. */
+export async function updateMe(tx: Tx, userId: string, raw: unknown): Promise<repo.User> {
+  const i = updateMeInput.parse(raw);
+  const user = await repo.findUser(tx, userId);
+  if (!user) throw new NotFound();
+
+  await repo.updateUserFields(tx, userId, { name: i.name, area: i.area, lang: i.lang });
+  // Worker fields only mean something on a worker profile; ignored otherwise
+  // (as the contract says) rather than rejected.
+  if (user.role === 'worker' || user.role === 'agent') {
+    await repo.updateWorkerProfile(tx, userId, { categories: i.categories, bio: i.bio });
+  }
+  return (await repo.findUser(tx, userId))!;
+}
+
+// ──────────────────────────── agent registration ────────────────────────────
+
+const registerInput = z.object({
+  id: z.uuid(),
+  agentId: z.uuid(),
+  phone: phoneSchema,
+  name: z.string().trim().min(1).max(80),
+  area: z.string().trim().min(1).max(80),
+  categories: z.array(categorySchema).min(1).max(5),
+  consent: z.boolean(),
+  requestId: z.string().nullable().optional(),
+});
+
+/**
+ * An agent registers a worker who has no smartphone (architecture.md §8.2).
+ *
+ * The account starts **unconfirmed**: it activates only when the worker proves
+ * the phone is theirs (OTP sign-in or USSD), so an agent cannot sign someone
+ * up without their knowledge. Every registration is audited.
+ *
+ * Callers send the worker an SMS asking them to confirm, after commit.
+ */
+export async function registerWorker(
+  tx: Tx,
+  raw: z.input<typeof registerInput>,
+): Promise<repo.User & { categories: string[] }> {
+  const i = registerInput.parse(raw);
+
+  const agent = await repo.findUser(tx, i.agentId);
+  if (!agent || agent.role !== 'agent') throw new NotAllowed('Only agents can register workers.');
+  if (!i.consent) throw new ConsentRequired('The worker must agree before you register them.');
+  if (await repo.findUserByPhone(tx, i.phone)) throw new PhoneTaken();
+
+  const user = await repo.insertAgentWorker(tx, {
+    id: i.id,
+    phone: i.phone,
+    name: i.name,
+    area: i.area,
+    agentId: i.agentId,
+    categories: i.categories,
+  });
+
+  await repo.writeAudit(tx, {
+    actorId: i.agentId,
+    actorRole: 'agent',
+    action: 'worker.registered',
+    targetType: 'user',
+    targetId: user.id,
+    requestId: i.requestId ?? null,
+  });
+  logger.info(
+    { event: 'agent.registered_worker', agentId: i.agentId, userId: user.id, phone: maskPhone(i.phone) },
+    'agent registered a worker',
+  );
+
+  return { ...user, categories: i.categories };
+}
+
+/** Workers this agent registered. */
+export async function listRegisteredWorkers(
+  tx: Tx,
+  agentId: string,
+  limit: number,
+  before: { t: string; id: string } | null,
+) {
+  const agent = await repo.findUser(tx, agentId);
+  if (!agent || agent.role !== 'agent') throw new NotAllowed('Agents only.');
+  return repo.listWorkersByAgent(tx, agentId, limit, before);
+}
+
+export { confirmUser } from './repo.ts';

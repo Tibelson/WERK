@@ -8,7 +8,8 @@
  */
 
 export type SmsMessage = { to: string; body: string };
-export type PushMessage = { userId: string; title: string; body: string };
+export type PushTarget = { platform: 'android' | 'ios'; token: string };
+export type PushMessage = { userId: string; targets: PushTarget[]; title: string; body: string };
 
 export interface SmsProvider {
   send(msg: SmsMessage): Promise<{ id: string }>;

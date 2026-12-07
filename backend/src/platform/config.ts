@@ -15,7 +15,15 @@ const schema = z.object({
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   // 'silent' is a real pino level and is what tests use.
   LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-  SMS_PROVIDER: z.enum(['fake']).default('fake'),
+  SMS_PROVIDER: z.enum(['fake', 'africastalking']).default('fake'),
+  // Africa's Talking. Username 'sandbox' targets their simulator.
+  AT_USERNAME: z.string().default('sandbox'),
+  AT_API_KEY: z.string().optional(),
+  AT_SENDER_ID: z.string().optional(),
+  // Shared secret the aggregator puts on the callback URL (?key=).
+  USSD_CALLBACK_KEY: z.string().min(8).default('dev-ussd-key'),
+  // What SMS bodies tell people to dial.
+  USSD_CODE: z.string().default('*384*123#'),
   PUSH_PROVIDER: z.enum(['fake']).default('fake'),
   IDENTITY_VERIFIER: z.enum(['mock']).default('mock'),
 });

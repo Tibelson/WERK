@@ -7,7 +7,9 @@ import * as jobs from '../../modules/jobs/index.ts';
 import * as tasks from '../../modules/tasks/index.ts';
 import * as payments from '../../modules/payments/index.ts';
 import * as notifications from '../../modules/notifications/index.ts';
+import type { Providers } from '../../platform/providers/index.ts';
 import * as s from '../http/serializers.ts';
+import { afterPayment, afterWorkerRegistered } from '../after-commit.ts';
 
 /**
  * Offline op execution for `POST /v1/sync`.
@@ -55,6 +57,15 @@ const payloads = {
     agreement_id: z.uuid(),
     stars: z.number().int().min(1).max(5),
     comment: z.string().max(500).optional(),
+  }),
+  // Validated in full by identity.registerWorker; parsed here so a malformed
+  // payload is a VALIDATION_FAILED like every other type.
+  REGISTER_WORKER: z.object({
+    phone: z.string(),
+    name: z.string(),
+    area: z.string(),
+    categories: z.array(z.string()),
+    consent: z.boolean(),
   }),
 };
 
@@ -157,10 +168,21 @@ async function work(
       return { entity_type: 'rating', entity: s.rating(rating) };
     }
 
-    case 'REGISTER_WORKER':
-      // Agent-assisted registration has no identity use case yet (Stage 7).
-      // Rejecting is safer than a parallel implementation in this channel.
-      throw new NotAllowed('Registering workers from agent mode is not available yet.');
+    case 'REGISTER_WORKER': {
+      const p = payloads.REGISTER_WORKER.parse(op.payload);
+      // The op id becomes the user id, so the agent's local row keeps its
+      // identity, as applications and reports do.
+      const worker = await identity.registerWorker(tx, {
+        id: op.id,
+        agentId: userId,
+        phone: p.phone,
+        name: p.name,
+        area: p.area,
+        categories: p.categories as never,
+        consent: p.consent,
+      });
+      return { entity_type: 'user', entity: s.registeredWorker(worker) };
+    }
   }
 }
 
@@ -170,7 +192,7 @@ async function work(
  * the batch then fails with 500, the client keeps every op in its outbox, and
  * the retry replays the ops that already committed from `sync_ops`.
  */
-export async function runSyncOp(op: SyncOp, userId: string): Promise<SyncResult> {
+export async function runSyncOp(op: SyncOp, userId: string, providers: Providers): Promise<SyncResult> {
   let outcome: OpOutcome<{ entity_type: NonNullable<SyncResult['entity_type']>; entity: unknown }>;
   try {
     outcome = await withTransaction((tx) =>
@@ -185,10 +207,26 @@ export async function runSyncOp(op: SyncOp, userId: string): Promise<SyncResult>
   }
 
   if (outcome.status === 'rejected') return { id: op.id, status: 'rejected', reason: outcome.reason };
+
+  // Same notifications the HTTP routes send. Safe on a replay: each send is
+  // keyed on its event and goes out once (notification_log).
+  await notifyAfter(op, userId, providers);
+
   return {
     id: op.id,
     status: 'ok',
     entity_type: outcome.result.entity_type,
     ...(outcome.result.entity ? { entity: outcome.result.entity as Record<string, unknown> } : {}),
   };
+}
+
+async function notifyAfter(op: SyncOp, userId: string, providers: Providers): Promise<void> {
+  if (op.type === 'PAID') {
+    const p = payloads.PAID.parse(op.payload);
+    const a = await withTransaction((tx) => jobs.getAgreement(tx, p.agreement_id));
+    if (a) await afterPayment(providers, a, p.declaration);
+  } else if (op.type === 'REGISTER_WORKER') {
+    const worker = await withTransaction((tx) => identity.getUser(tx, op.id));
+    if (worker) await afterWorkerRegistered(providers, worker, userId);
+  }
 }
