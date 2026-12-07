@@ -312,3 +312,9 @@ export async function listAgreementIdsForUser(tx: Tx, userId: string): Promise<s
   );
   return rows.map((r) => r.id);
 }
+
+/** USSD and SMS users refer to a job by its short code (e.g. J4821). */
+export async function findJobByShortCode(tx: Tx, code: string): Promise<Job | null> {
+  const { rows } = await tx.query<Job>('SELECT * FROM jobs WHERE short_code = $1', [code.toUpperCase()]);
+  return rows[0] ?? null;
+}

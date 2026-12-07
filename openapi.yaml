@@ -811,7 +811,9 @@ paths:
         `?key=` equal to the server's `USSD_CALLBACK_KEY`, otherwise `END` with
         a generic message and nothing is processed. The user is identified by
         `phoneNumber`; a number with no account is created as a worker with
-        `created_via=ussd` on first apply, never on a menu view.
+        `created_via=ussd` on first apply, never on a menu view. There is no
+        session store: the `text` path is replayed on every press, and writes
+        use an idempotency key derived from (`sessionId`, path).
       security: []
       parameters:
         - name: key
@@ -839,7 +841,7 @@ paths:
               schema:
                 type: string
                 maxLength: 164
-                examples: ["CON WERK\n1. Find jobs near me\n2. Apply with job code\n3. My jobs\n4. Report a problem"]
+                examples: ["CON WERK\n1. Find work\n2. My applications\n3. Confirm job done\n4. Report a problem\n5. My account\nOr enter a job code"]
         '400':
           description: Malformed callback. Aggregators get a plain `END` reply.
           content:

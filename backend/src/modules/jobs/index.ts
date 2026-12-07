@@ -22,6 +22,7 @@ export type { Job, Application, Agreement, PayUnit, JobStatus, ApplicationStatus
 // narrow: a query that is not here does not exist outside this module.
 export {
   findJob as getJob,
+  findJobByShortCode as getJobByShortCode,
   findAgreement as getAgreement,
   findAgreementByApplication as getAgreementByApplication,
   findApplication as getApplication,

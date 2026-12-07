@@ -21,7 +21,8 @@ export type NotifyEvent =
   | { kind: 'application_rejected'; to: { userId: string; phone: string }; jobTitle: string }
   | { kind: 'payment_marked'; to: { userId: string; phone: string }; jobTitle: string }
   | { kind: 'report_resolved'; to: { userId: string; phone: string }; resolution: string }
-  | { kind: 'worker_registered'; to: { userId: string; phone: string }; agentName: string };
+  | { kind: 'worker_registered'; to: { userId: string; phone: string }; agentName: string }
+  | { kind: 'job_details'; to: { userId: string | null; phone: string }; text: string };
 
 function formatGhs(pesewas: number): string {
   return `GHS ${Math.floor(pesewas / 100)}.${String(pesewas % 100).padStart(2, '0')}`;
@@ -65,6 +66,8 @@ function render(event: NotifyEvent): { template: string; body: string } {
         template: 'report_resolved',
         body: `WERK: Your reported problem has been reviewed. ${event.resolution.slice(0, 90)}`,
       };
+    case 'job_details':
+      return { template: 'job_details', body: `WERK: ${event.text}`.slice(0, 160) };
     case 'worker_registered':
       // The consent check: the account does nothing until the owner of this
       // phone confirms (architecture.md §8.2).
@@ -94,7 +97,7 @@ export async function notify(
 
   // Push goes to app users with a registered device; SMS always goes, because
   // it is the channel that reaches every phone (USSD users have no app).
-  if (providers.push) await pushToDevices(tx, providers.push, args.eventKey, template, recipient.userId, body);
+  if (providers.push && recipient.userId) await pushToDevices(tx, providers.push, args.eventKey, template, recipient.userId, body);
 
   // Claim the send first. If the row already exists this op has run before.
   const claim = await tx.query(

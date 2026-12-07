@@ -165,16 +165,22 @@ access to (§3), and guessing it would be worse than an explicit gap.
 
 ### How it works
 1. The user dials the short code (sandbox: the simulator's code).
-2. The aggregator POSTs `sessionId, phoneNumber, text` to `/ussd/callback`.
+2. The aggregator POSTs `sessionId, phoneNumber, text` to `/v1/ussd/callback?key=…` (Africa's Talking).
 3. We reply with `CON <menu>` (continue) or `END <message>` (finish).
-4. Session state lives in **Redis** with a short TTL. USSD sessions time out quickly, so every flow must be **≤ 5 screens**.
+4. **No session store.** Africa's Talking resends the whole input path (`1*1*2`) on every key press, so the path
+   *is* the session; the handler replays it deterministically. Writes run under an idempotency key derived from
+   (sessionId, path), so an aggregator retry never applies twice. (This replaced the earlier Redis plan: it removed
+   a moving part and a callback can land on any server.) USSD sessions time out quickly, so every flow is **≤ 5 screens**.
 
 ### Rules
 - Each screen must stay **within roughly 160 characters**. Number every option.
 - No free-text entry except short numbers/codes.
 - Show the **job short code** (e.g. J4821) so users can refer to it by SMS or to an agent.
 - Send details that don't fit **by SMS** ("Details sent by SMS").
-- First-time dialers are registered with phone + name + area in 3 screens. Their verification tier stays "phone only".
+- First-time dialers get an account on their **first apply** (phone only, `created_via=ussd`), never on a menu view.
+  A 3-screen sign-up before applying cannot fit the 5-screen limit, so the name is asked afterwards under
+  *My account*. Their verification tier stays "phone only".
+- An agent-registered number must confirm under *My account* (1. Yes / 2. No, remove me) before it can apply.
 
 ### Menu tree
 ```
@@ -184,9 +190,10 @@ WERK
 3. Confirm job done
 4. Report a problem
 5. My account
+Or enter a job code          → straight to the job screen (3 screens to apply)
 
-1 → Choose area:  1.Adum 2.KNUST/Ayeduase 3.Suame 4.Kejetia 5.Other(enter)
-  → Choose type:  1.Restaurant 2.Shop 3.Events 4.Cleaning 5.Moving 6.Any
+1 → Choose area:  1.Adum 2.KNUST/Ayeduase 3.Suame 4.Kejetia 5.Any area
+    (the "type" step was dropped: with it, apply took 6 screens)
   → List (3 per page):
       1.J4821 Waiter Sat GHS80/shift
       2.J4830 Packer Fri GHS50/task
@@ -196,8 +203,11 @@ WERK
       1.Apply 2.Send details by SMS 0.Back
   → END "Applied to J4821. We will SMS you when the poster replies."
 
-3 → Lists accepted jobs ending in the last 48h → select → 1.Yes done 2.Not done
-  → Then: "Were you paid?" 1.Yes 2.No  (No → opens a not_paid report)
+2 → END: last 3 applications with status
+3 → My accepted jobs (3) → select → 1.Yes done 2.Not done
+  → Then: "Were you paid?" 1.Yes 2.No  (No + poster had marked paid → a not_paid report opens itself)
+4 → My accepted jobs (3) → select → 1.Did not come 2.Not paid 3.Unsafe 4.Other → END
+5 → Account summary; or, for an agent-registered number, confirm/decline; or, with no name yet, enter name
 ```
 
 The demo area list is hard-coded for Kumasi. In production it comes from the DB per region.

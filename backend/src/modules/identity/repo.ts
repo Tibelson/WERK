@@ -342,3 +342,12 @@ export async function listWorkersByAgent(
   );
   return rows;
 }
+
+/** Remove an agent-registered account its owner declined. Only while unconfirmed. */
+export async function deleteUnconfirmedAgentUser(tx: Tx, userId: string): Promise<boolean> {
+  const { rowCount } = await tx.query(
+    `DELETE FROM users WHERE id = $1 AND confirmed_at IS NULL AND created_via = 'agent'`,
+    [userId],
+  );
+  return (rowCount ?? 0) > 0;
+}

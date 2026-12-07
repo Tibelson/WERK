@@ -329,3 +329,55 @@ export async function listRegisteredWorkers(
 }
 
 export { confirmUser } from './repo.ts';
+
+// ──────────────────────────────── USSD ────────────────────────────────
+
+/**
+ * The worker behind a USSD session, created on their first apply.
+ *
+ * The aggregator vouches for the number (the session runs on that SIM), so no
+ * OTP is needed, and the account starts at the "phone" tier like every other
+ * sign-up (architecture.md §7). Viewing menus never creates anything.
+ *
+ * An agent-registered number that has not confirmed yet is refused: its owner
+ * must first say the registration was theirs (My account → confirm).
+ */
+export async function ussdWorker(tx: Tx, rawPhone: string): Promise<repo.User> {
+  const phone = phoneSchema.parse(rawPhone);
+  const existing = await repo.findUserByPhone(tx, phone);
+  if (existing) {
+    if (!existing.confirmed_at) {
+      throw new NotAllowed('Confirm your WERK account first: dial again and choose 5.');
+    }
+    return existing;
+  }
+  return repo.insertUser(tx, { phone, role: 'worker', createdVia: 'ussd' });
+}
+
+/**
+ * The owner of an agent-registered number answers the consent question.
+ * Yes activates the account; no removes it. Both are audited.
+ */
+export async function answerRegistration(
+  tx: Tx,
+  args: { phone: string; accept: boolean },
+): Promise<'confirmed' | 'removed' | 'nothing_pending'> {
+  const user = await repo.findUserByPhone(tx, phoneSchema.parse(args.phone));
+  if (!user || user.confirmed_at) return 'nothing_pending';
+
+  if (args.accept) {
+    await repo.confirmUser(tx, user.id);
+  } else {
+    await repo.deleteUnconfirmedAgentUser(tx, user.id);
+  }
+  if (user.agent_id) {
+    await repo.writeAudit(tx, {
+      actorId: user.agent_id,
+      actorRole: 'agent',
+      action: args.accept ? 'worker.registration_confirmed' : 'worker.registration_declined',
+      targetType: 'user',
+      targetId: user.id,
+    });
+  }
+  return args.accept ? 'confirmed' : 'removed';
+}
