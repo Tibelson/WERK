@@ -116,16 +116,20 @@ export function createRoutes(providers: Providers): Router {
     '/me/applications',
     authenticate,
     handle(async (req, res) => {
-      const items = await withTransaction(async (tx) => {
-        const apps = await jobs.listApplicationsForWorker(tx, req.user!.id, 20);
-        return Promise.all(
-          apps.map(async (a) => {
+      const after = decodePageCursor(req.query.cursor);
+      const status = req.query.status ? String(req.query.status) : undefined;
+      const body = await withTransaction(async (tx) => {
+        const rows = await jobs.listApplicationsForWorker(tx, req.user!.id, PAGE_SIZE + 1, after, status);
+        const page = toPage(rows, (a) => ({ t: a.page_t, id: a.id }));
+        const items = await Promise.all(
+          page.items.map(async (a) => {
             const ag = await jobs.getAgreementByApplication(tx, a.id);
             return s.application(a, ag?.id ?? null);
           }),
         );
+        return { items, next_cursor: page.next_cursor };
       });
-      res.json({ items, next_cursor: null });
+      res.json(body);
     }),
   );
 
@@ -133,17 +137,20 @@ export function createRoutes(providers: Providers): Router {
     '/me/agreements',
     authenticate,
     handle(async (req, res) => {
-      const items = await withTransaction(async (tx) => {
-        const list = await jobs.listAgreementsForUser(tx, req.user!.id, 20);
-        return Promise.all(
-          list.map(async (a) => {
+      const after = decodePageCursor(req.query.cursor);
+      const body = await withTransaction(async (tx) => {
+        const rows = await jobs.listAgreementsForUser(tx, req.user!.id, PAGE_SIZE + 1, after);
+        const page = toPage(rows, (a) => ({ t: a.page_t, id: a.id }));
+        const items = await Promise.all(
+          page.items.map(async (a) => {
             const c = await tasks.getCompletion(tx, a.id);
             const open = await tasks.hasOpenReport(tx, a.id);
             return s.agreement(a, { completion: s.completion(c, open) });
           }),
         );
+        return { items, next_cursor: page.next_cursor };
       });
-      res.json({ items, next_cursor: null });
+      res.json(body);
     }),
   );
 
@@ -153,29 +160,32 @@ export function createRoutes(providers: Providers): Router {
     authenticate,
     handle(async (req, res) => {
       const q = req.query;
-      const items = await withTransaction(async (tx) => {
+      const after = decodePageCursor(q.cursor);
+      const body = await withTransaction(async (tx) => {
         // A poster sees their own jobs; anyone else browses what is open.
         const user = await identity.getUser(tx, req.user!.id);
-        const list =
+        const rows =
           user?.role === 'poster'
-            ? await jobs.listJobsByPoster(tx, req.user!.id, 20)
+            ? await jobs.listJobsByPoster(tx, req.user!.id, PAGE_SIZE + 1, after)
             : await jobs.browseJobs(tx, {
                 category: q.category ? String(q.category) : undefined,
                 area: q.area ? String(q.area) : undefined,
                 from: q.from ? new Date(String(q.from)) : undefined,
                 minPay: q.min_pay_pesewas ? Number(q.min_pay_pesewas) : undefined,
-                limit: 20,
-                after: q.cursor ? String(q.cursor) : undefined,
+                limit: PAGE_SIZE + 1,
+                after,
               });
+        const page = toPage(rows, (j) => ({ t: j.page_t, id: j.id }));
 
-        return Promise.all(
-          list.map(async (job) => {
+        const items = await Promise.all(
+          page.items.map(async (job) => {
             const accepted = await jobs.countAccepted(tx, job.id);
             return { ...s.jobCompact(job), slots_remaining: Math.max(0, job.slots - accepted) };
           }),
         );
+        return { items, next_cursor: page.next_cursor };
       });
-      res.json({ items, next_cursor: items.length === 20 ? (items.at(-1)?.id ?? null) : null });
+      res.json(body);
     }),
   );
 
@@ -230,25 +240,29 @@ export function createRoutes(providers: Providers): Router {
     '/jobs/:job_id/applications',
     authenticate,
     handle(async (req, res) => {
-      const items = await withTransaction(async (tx) => {
+      const after = decodePageCursor(req.query.cursor);
+      const body = await withTransaction(async (tx) => {
         const job = await jobs.getJob(tx, param(req, 'job_id'));
         if (!job) throw new NotFound('That job no longer exists.');
         if (job.poster_id !== req.user!.id) throw new NotAllowed('This is not your job.');
 
-        const apps = await jobs.listApplicationsForJob(
+        const rows = await jobs.listApplicationsForJob(
           tx,
           job.id,
           req.query.status ? String(req.query.status) : undefined,
+          { limit: PAGE_SIZE + 1, after },
         );
-        return Promise.all(
-          apps.map(async (a) => {
+        const page = toPage(rows, (a) => ({ t: a.page_t, id: a.id }));
+        const items = await Promise.all(
+          page.items.map(async (a) => {
             const user = await identity.getUser(tx, a.worker_id);
             const stats = await identity.getWorkerStats(tx, a.worker_id);
             return s.applicant(a, user!, stats);
           }),
         );
+        return { items, next_cursor: page.next_cursor };
       });
-      res.json({ items, next_cursor: null });
+      res.json(body);
     }),
   );
 
@@ -521,8 +535,10 @@ export function createRoutes(providers: Providers): Router {
     requireRole('admin'),
     handle(async (req, res) => {
       const status = (String(req.query.status ?? 'pending') as 'pending' | 'approved' | 'rejected');
-      const items = await withTransaction((tx) => identity.listVerifications(tx, status, 20));
-      res.json({ items: items.map(s.verification), next_cursor: null });
+      const after = decodePageCursor(req.query.cursor);
+      const rows = await withTransaction((tx) => identity.listVerifications(tx, status, PAGE_SIZE + 1, after));
+      const page = toPage(rows, (v) => ({ t: v.page_t, id: v.id }));
+      res.json({ items: page.items.map(s.verification), next_cursor: page.next_cursor });
     }),
   );
 
@@ -549,14 +565,17 @@ export function createRoutes(providers: Providers): Router {
     authenticate,
     requireRole('admin'),
     handle(async (req, res) => {
-      const items = await withTransaction((tx) =>
+      const after = decodePageCursor(req.query.cursor);
+      const rows = await withTransaction((tx) =>
         tasks.listReports(tx, {
           status: (req.query.status as 'open' | 'resolved') ?? 'open',
           type: req.query.type as tasks.Report['type'] | undefined,
-          limit: 20,
+          limit: PAGE_SIZE + 1,
+          after,
         }),
       );
-      res.json({ items: items.map(s.report), next_cursor: null });
+      const page = toPage(rows, (r) => ({ t: r.page_t, id: r.id }));
+      res.json({ items: page.items.map(s.report), next_cursor: page.next_cursor });
     }),
   );
 

@@ -1,4 +1,5 @@
 import type { Tx } from '../../platform/db/pool.ts';
+import { afterPage, pageT, type PagePosition, type Paged } from '../../platform/db/keyset.ts';
 
 /**
  * The only file with SQL for the identity module's tables:
@@ -170,10 +171,16 @@ export async function listVerifications(
   tx: Tx,
   status: Verification['status'],
   limit: number,
-): Promise<Verification[]> {
-  const { rows } = await tx.query<Verification>(
-    'SELECT * FROM verifications WHERE status = $1 ORDER BY created_at LIMIT $2',
-    [status, limit],
+  after: PagePosition | null = null,
+): Promise<Paged<Verification>[]> {
+  // Oldest first: the queue is worked in the order people submitted.
+  const vals: unknown[] = [status];
+  const where = afterPage('created_at', 'asc', after, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<Paged<Verification>>(
+    `SELECT *, ${pageT('created_at')} FROM verifications WHERE status = $1 AND ${where}
+     ORDER BY created_at, id LIMIT $${vals.length}`,
+    vals,
   );
   return rows;
 }

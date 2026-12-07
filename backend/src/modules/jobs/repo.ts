@@ -1,5 +1,6 @@
 import type { Tx } from '../../platform/db/pool.ts';
 import type { Job, Application, Agreement } from './types.ts';
+import { afterPage, pageT, type PagePosition, type Paged } from '../../platform/db/keyset.ts';
 
 /**
  * The only file with SQL for the jobs module's tables (jobs, applications,
@@ -58,8 +59,8 @@ export async function markJobFilled(tx: Tx, jobId: string): Promise<void> {
 
 export async function browseJobs(
   tx: Tx,
-  f: { category?: string; area?: string; from?: Date; minPay?: number; limit: number; after?: string },
-): Promise<Job[]> {
+  f: { category?: string; area?: string; from?: Date; minPay?: number; limit: number; after?: PagePosition | null },
+): Promise<Paged<Job>[]> {
   const where: string[] = [`status = 'open'`];
   const vals: unknown[] = [];
   const add = (sql: string, v: unknown) => {
@@ -71,21 +72,30 @@ export async function browseJobs(
   if (f.from) add('starts_at >= ?', f.from);
   if (f.minPay !== undefined) add('pay_amount_pesewas >= ?', f.minPay);
   // Keyset pagination on (starts_at, id): stable under inserts, unlike OFFSET.
-  if (f.after) add('(starts_at, id) > (SELECT starts_at, id FROM jobs WHERE id = ?)', f.after);
+  where.push(afterPage('starts_at', 'asc', f.after, vals));
 
   vals.push(f.limit);
-  const { rows } = await tx.query<Job>(
-    `SELECT * FROM jobs WHERE ${where.join(' AND ')}
+  const { rows } = await tx.query<Paged<Job>>(
+    `SELECT *, ${pageT('starts_at')} FROM jobs WHERE ${where.join(' AND ')}
      ORDER BY starts_at, id LIMIT $${vals.length}`,
     vals,
   );
   return rows;
 }
 
-export async function listJobsByPoster(tx: Tx, posterId: string, limit: number): Promise<Job[]> {
-  const { rows } = await tx.query<Job>(
-    'SELECT * FROM jobs WHERE poster_id = $1 ORDER BY created_at DESC LIMIT $2',
-    [posterId, limit],
+export async function listJobsByPoster(
+  tx: Tx,
+  posterId: string,
+  limit: number,
+  after: PagePosition | null = null,
+): Promise<Paged<Job>[]> {
+  const vals: unknown[] = [posterId];
+  const where = afterPage('created_at', 'desc', after, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<Paged<Job>>(
+    `SELECT *, ${pageT('created_at')} FROM jobs WHERE poster_id = $1 AND ${where}
+     ORDER BY created_at DESC, id DESC LIMIT $${vals.length}`,
+    vals,
   );
   return rows;
 }
@@ -130,11 +140,20 @@ export async function listApplicationsForJob(
   tx: Tx,
   jobId: string,
   status?: string,
-): Promise<Application[]> {
-  const { rows } = await tx.query<Application>(
-    `SELECT * FROM applications WHERE job_id = $1 ${status ? 'AND status = $2' : ''}
-     ORDER BY created_at`,
-    status ? [jobId, status] : [jobId],
+  page: { limit: number; after: PagePosition | null } = { limit: 1000, after: null },
+): Promise<Paged<Application>[]> {
+  const vals: unknown[] = [jobId];
+  let statusSql = '';
+  if (status) {
+    vals.push(status);
+    statusSql = `AND status = $${vals.length}`;
+  }
+  const where = afterPage('created_at', 'asc', page.after, vals);
+  vals.push(page.limit);
+  const { rows } = await tx.query<Paged<Application>>(
+    `SELECT *, ${pageT('created_at')} FROM applications WHERE job_id = $1 ${statusSql} AND ${where}
+     ORDER BY created_at, id LIMIT $${vals.length}`,
+    vals,
   );
   return rows;
 }
@@ -143,10 +162,21 @@ export async function listApplicationsForWorker(
   tx: Tx,
   workerId: string,
   limit: number,
-): Promise<Application[]> {
-  const { rows } = await tx.query<Application>(
-    'SELECT * FROM applications WHERE worker_id = $1 ORDER BY created_at DESC LIMIT $2',
-    [workerId, limit],
+  after: PagePosition | null = null,
+  status?: string,
+): Promise<Paged<Application>[]> {
+  const vals: unknown[] = [workerId];
+  let statusSql = '';
+  if (status) {
+    vals.push(status);
+    statusSql = `AND status = $${vals.length}`;
+  }
+  const where = afterPage('created_at', 'desc', after, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<Paged<Application>>(
+    `SELECT *, ${pageT('created_at')} FROM applications WHERE worker_id = $1 ${statusSql} AND ${where}
+     ORDER BY created_at DESC, id DESC LIMIT $${vals.length}`,
+    vals,
   );
   return rows;
 }
@@ -192,11 +222,16 @@ export async function listAgreementsForUser(
   tx: Tx,
   userId: string,
   limit: number,
-): Promise<Agreement[]> {
-  const { rows } = await tx.query<Agreement>(
-    `SELECT * FROM agreements WHERE worker_id = $1 OR poster_id = $1
-     ORDER BY starts_at DESC LIMIT $2`,
-    [userId, limit],
+  after: PagePosition | null = null,
+): Promise<Paged<Agreement>[]> {
+  const vals: unknown[] = [userId];
+  const where = afterPage('starts_at', 'desc', after, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<Paged<Agreement>>(
+    `SELECT *, ${pageT('starts_at')} FROM agreements
+     WHERE (worker_id = $1 OR poster_id = $1) AND ${where}
+     ORDER BY starts_at DESC, id DESC LIMIT $${vals.length}`,
+    vals,
   );
   return rows;
 }

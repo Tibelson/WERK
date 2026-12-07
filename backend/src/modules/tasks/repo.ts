@@ -1,4 +1,5 @@
 import type { Tx } from '../../platform/db/pool.ts';
+import { afterPage, pageT, type PagePosition, type Paged } from '../../platform/db/keyset.ts';
 
 /** The only file with SQL for the tasks module's tables (completions, reports). */
 
@@ -132,8 +133,8 @@ export async function findOpenReportOfType(
 
 export async function listReports(
   tx: Tx,
-  opts: { status?: 'open' | 'resolved'; type?: Report['type']; limit: number },
-): Promise<Report[]> {
+  opts: { status?: 'open' | 'resolved'; type?: Report['type']; limit: number; after?: PagePosition | null },
+): Promise<Paged<Report>[]> {
   const where: string[] = [];
   const vals: unknown[] = [];
   if (opts.status) {
@@ -144,10 +145,11 @@ export async function listReports(
     vals.push(opts.type);
     where.push(`type = $${vals.length}`);
   }
+  where.push(afterPage('created_at', 'desc', opts.after, vals));
   vals.push(opts.limit);
-  const { rows } = await tx.query<Report>(
-    `SELECT * FROM reports ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-     ORDER BY created_at DESC LIMIT $${vals.length}`,
+  const { rows } = await tx.query<Paged<Report>>(
+    `SELECT *, ${pageT('created_at')} FROM reports WHERE ${where.join(' AND ')}
+     ORDER BY created_at DESC, id DESC LIMIT $${vals.length}`,
     vals,
   );
   return rows;
