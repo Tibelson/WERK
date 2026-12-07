@@ -1,0 +1,72 @@
+package com.werk.feature.mywork
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.werk.core.data.WerkRepository
+import com.werk.core.database.AgreementEntity
+import com.werk.core.database.ApplicationWithJob
+import com.werk.core.database.OpStatus
+import com.werk.core.database.OutboxOp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class AgreementCard(
+    val agreement: AgreementEntity,
+    /** Queued, not yet answered by the server. */
+    val pending: List<OutboxOp> = emptyList(),
+    /** Answered "rejected"; shown until dismissed. */
+    val rejected: List<OutboxOp> = emptyList(),
+) {
+    fun isPending(type: String) = pending.any { it.type == type }
+}
+
+data class MyWorkUiState(
+    val applications: List<ApplicationWithJob> = emptyList(),
+    val upcoming: List<AgreementCard> = emptyList(),
+    val completed: List<AgreementCard> = emptyList(),
+    val isOffline: Boolean = false,
+    val lastUpdated: Long? = null,
+    val isLoading: Boolean = true,
+)
+
+class MyWorkViewModel(
+    private val repo: WerkRepository,
+    online: Flow<Boolean>,
+) : ViewModel() {
+
+    val state: StateFlow<MyWorkUiState> = combine(
+        repo.myApplications(),
+        repo.myAgreements(),
+        repo.outbox(),
+        online,
+        repo.lastUpdated(),
+    ) { apps, agreements, outbox, isOnline, last ->
+        val byTarget = outbox.groupBy { it.targetId }
+        val cards = agreements.map { a ->
+            val ops = byTarget[a.id].orEmpty()
+            AgreementCard(a, ops.filter { it.status == OpStatus.PENDING }, ops.filter { it.status == OpStatus.REJECTED })
+        }
+        MyWorkUiState(
+            applications = apps,
+            upcoming = cards.filterNot { it.agreement.isComplete },
+            completed = cards.filter { it.agreement.isComplete },
+            isOffline = !isOnline,
+            lastUpdated = last,
+            isLoading = false,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState())
+
+    init { repo.syncNow() }
+
+    fun refresh() = repo.syncNow()
+    fun confirmDone(agreementId: String) = viewModelScope.launch { repo.confirmDone(agreementId) }
+    fun recordPaid(agreementId: String, declaration: String) =
+        viewModelScope.launch { repo.recordPaid(agreementId, declaration) }
+    fun report(agreementId: String, type: String, details: String?) =
+        viewModelScope.launch { repo.report(agreementId, type, details) }
+    fun dismiss(opId: String) = viewModelScope.launch { repo.dismissOp(opId) }
+}

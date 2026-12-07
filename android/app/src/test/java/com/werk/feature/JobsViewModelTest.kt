@@ -1,0 +1,122 @@
+package com.werk.feature
+
+import com.werk.R
+import com.werk.core.data.WerkRepository
+import com.werk.core.database.AgreementEntity
+import com.werk.core.database.AppStatus
+import com.werk.core.database.ApplicationEntity
+import com.werk.core.database.ApplicationWithJob
+import com.werk.core.database.JobEntity
+import com.werk.core.database.OutboxOp
+import com.werk.core.network.OtpRequestResponse
+import com.werk.feature.jobs.JobDetailViewModel
+import com.werk.feature.jobs.JobsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class JobsViewModelTest {
+
+    private class FakeRepo : WerkRepository {
+        val jobs = MutableStateFlow<List<JobEntity>>(emptyList())
+        val apps = MutableStateFlow<List<ApplicationEntity>>(emptyList())
+        var failRefresh: Exception? = null
+        var refreshCount = 0
+        val applied = mutableListOf<String>()
+
+        override fun openJobs() = jobs
+        override fun job(id: String) = jobs.map { l -> l.find { it.id == id } }
+        override fun applicationForJob(jobId: String) = apps.map { l -> l.find { it.jobId == jobId } }
+        override fun myApplications(): Flow<List<ApplicationWithJob>> =
+            apps.map { l -> l.map { ApplicationWithJob(it, null, null, null, null, null) } }
+        override fun myAgreements() = MutableStateFlow(emptyList<AgreementEntity>())
+        override fun outbox() = MutableStateFlow(emptyList<OutboxOp>())
+        override fun lastUpdated() = MutableStateFlow<Long?>(null)
+        override suspend fun refreshJobs() { refreshCount++; failRefresh?.let { throw it } }
+        override suspend fun refreshJob(id: String) { throw IOException("offline") }
+        override fun syncNow() {}
+        override suspend fun apply(jobId: String) {
+            applied += jobId
+            apps.value = apps.value + ApplicationEntity("op", jobId, "w", AppStatus.PENDING_SYNC, createdAt = "")
+        }
+        override suspend fun confirmDone(agreementId: String) {}
+        override suspend fun recordPaid(agreementId: String, declaration: String) {}
+        override suspend fun report(agreementId: String, type: String, details: String?) {}
+        override suspend fun dismissOp(opId: String) {}
+        override suspend fun requestOtp(phone: String) = OtpRequestResponse()
+        override suspend fun signIn(phone: String, code: String) {}
+        override suspend fun signOut() {}
+    }
+
+    private val job = JobEntity(
+        id = "j1", title = "Weekend waiter", category = "hospitality", payAmountPesewas = 8000, payUnit = "shift",
+        area = "Adum", startsAt = "2026-12-12T08:00:00Z", slotsRemaining = 2, posterVerified = true, shortCode = "J4821",
+    )
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `loading then data then offline`() = runTest {
+        val repo = FakeRepo()
+        val online = MutableStateFlow(true)
+        val vm = JobsViewModel(repo, online)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+
+        assertEquals(1, repo.refreshCount)
+        assertTrue(vm.state.value.jobs.isEmpty())
+
+        repo.jobs.value = listOf(job)
+        assertEquals("Weekend waiter", vm.state.value.jobs.single().title)
+        assertEquals(8000L, vm.state.value.jobs.single().payPesewas)
+        assertFalse(vm.state.value.isOffline)
+
+        online.value = false
+        assertTrue(vm.state.value.isOffline)
+    }
+
+    @Test fun `refresh without network shows the saved list and a network error`() = runTest {
+        val repo = FakeRepo().apply { failRefresh = IOException("offline"); jobs.value = listOf(job) }
+        val vm = JobsViewModel(repo, MutableStateFlow(false))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+
+        assertEquals(R.string.error_network, vm.state.value.error)
+        assertEquals(1, vm.state.value.jobs.size)
+        assertFalse(vm.state.value.isLoading)
+    }
+
+    @Test fun `applying offline shows pending and the waiting message, once`() = runTest {
+        val repo = FakeRepo().apply { jobs.value = listOf(job) }
+        val vm = JobDetailViewModel("j1", repo, MutableStateFlow(false))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.canApply)
+        vm.apply()
+        advanceUntilIdle()
+
+        assertEquals(AppStatus.PENDING_SYNC, vm.state.value.application?.status)
+        assertEquals(R.string.apply_sending, vm.state.value.message)
+        assertFalse(vm.state.value.canApply)
+
+        vm.apply() // double tap does nothing
+        assertEquals(listOf("j1"), repo.applied)
+        assertEquals("j1", vm.state.first().job?.id)
+    }
+}

@@ -1,0 +1,147 @@
+package com.werk.feature.onboarding
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.werk.R
+import com.werk.core.auth.maskPhone
+import com.werk.core.ui.theme.Danger700
+import com.werk.core.ui.theme.Warn50
+import com.werk.core.ui.theme.Warn700
+import com.werk.core.ui.theme.WerkTheme
+
+@Composable
+fun SignInScreen(
+    state: SignInUiState,
+    onPhoneChange: (String) -> Unit,
+    onCodeChange: (String) -> Unit,
+    onRequestCode: () -> Unit,
+    onVerify: () -> Unit,
+    onChangeNumber: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        state.devCode?.let { code ->
+            val cd = stringResource(R.string.dev_banner_cd, code.toList().joinToString(" "))
+            Text(
+                stringResource(R.string.dev_banner, code),
+                color = Warn700,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Warn50)
+                    .padding(12.dp)
+                    .clearAndSetSemantics { contentDescription = cd },
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleMedium)
+
+            when (state.step) {
+                SignInUiState.Step.PHONE -> {
+                    OutlinedTextField(
+                        value = state.phoneInput,
+                        onValueChange = onPhoneChange,
+                        label = { Text(stringResource(R.string.signin_phone_label)) },
+                        placeholder = { Text(stringResource(R.string.signin_phone_hint)) },
+                        singleLine = true,
+                        isError = state.error != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onRequestCode() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = onRequestCode,
+                        enabled = !state.isLoading,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.signin_send_code)) }
+                }
+                SignInUiState.Step.CODE -> {
+                    Text(stringResource(R.string.signin_code_sent, maskPhone(state.phone.orEmpty())))
+                    OutlinedTextField(
+                        value = state.code,
+                        onValueChange = onCodeChange,
+                        label = { Text(stringResource(R.string.signin_code_label)) },
+                        singleLine = true,
+                        isError = state.error != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onVerify() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = onVerify,
+                        enabled = !state.isLoading && state.code.length == 6,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.signin_verify)) }
+                    TextButton(onClick = onChangeNumber, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.signin_change_number))
+                    }
+                }
+            }
+            state.error?.let {
+                Text(
+                    stringResource(it),
+                    color = Danger700,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SignInPhonePreview() = WerkTheme {
+    SignInScreen(SignInUiState(phoneInput = "0241234567"), {}, {}, {}, {}, {})
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SignInCodePreview() = WerkTheme {
+    SignInScreen(SignInUiState(phone = "+233241234567", devCode = "123456", code = "12"), {}, {}, {}, {}, {})
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SignInErrorPreview() = WerkTheme {
+    SignInScreen(SignInUiState(phoneInput = "12", error = R.string.signin_phone_invalid), {}, {}, {}, {}, {})
+}
