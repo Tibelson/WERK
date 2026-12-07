@@ -528,8 +528,13 @@ made on their first apply and the name is asked later, because a 3-screen sign-u
 3. For real sandbox SMS: `SMS_PROVIDER=africastalking AT_USERNAME=sandbox AT_API_KEY=<key>`.
 4. Dial from the simulator with a `+233` number.
 
-### Still open
-- `demo-check` against `architecture.md` §16 once the client branches are merged.
+### Demo check ✅ (2026-12-07, merged `main`)
+`scripts/demo/demo-check.ts` runs `architecture.md` §16 through the API against a freshly seeded
+database. All 7 steps pass: post (2 slots) → offline apply + replay (one row) → USSD apply → accept two,
+third `SLOTS_FULL` → push to the Android worker and SMS to the USSD worker → both confirm, USSD "not
+paid" after the poster marked paid → `not_paid` report in the admin queue → the change feed carries the
+agreement and its completion. The phone apps themselves were checked by their own sessions on the
+emulator and simulator, not by this script.
 
 ---
 
