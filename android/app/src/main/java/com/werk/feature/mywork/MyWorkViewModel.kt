@@ -6,6 +6,7 @@ import com.werk.core.data.WerkRepository
 import com.werk.core.database.AgreementEntity
 import com.werk.core.database.ApplicationWithJob
 import com.werk.core.database.OpStatus
+import com.werk.core.database.OpType
 import com.werk.core.database.OutboxOp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,9 @@ data class AgreementCard(
     val rejected: List<OutboxOp> = emptyList(),
 ) {
     fun isPending(type: String) = pending.any { it.type == type }
+
+    /** canRate comes from the server (both confirmed, not yet rated); hide it while a rating is queued. */
+    val showRate: Boolean get() = agreement.canRate && !isPending(OpType.RATE) && rejected.none { it.type == OpType.RATE }
 }
 
 data class MyWorkUiState(
@@ -31,11 +35,14 @@ data class MyWorkUiState(
     val isOffline: Boolean = false,
     val lastUpdated: Long? = null,
     val isLoading: Boolean = true,
+    /** The same cards, seen from the poster's side (different labels and actions). */
+    val isPoster: Boolean = false,
 )
 
 class MyWorkViewModel(
     private val repo: WerkRepository,
     online: Flow<Boolean>,
+    private val isPoster: Boolean = false,
 ) : ViewModel() {
 
     val state: StateFlow<MyWorkUiState> = combine(
@@ -57,8 +64,9 @@ class MyWorkViewModel(
             isOffline = !isOnline,
             lastUpdated = last,
             isLoading = false,
+            isPoster = isPoster,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState(isPoster = isPoster))
 
     init { repo.syncNow() }
 
@@ -68,5 +76,7 @@ class MyWorkViewModel(
         viewModelScope.launch { repo.recordPaid(agreementId, declaration) }
     fun report(agreementId: String, type: String, details: String?) =
         viewModelScope.launch { repo.report(agreementId, type, details) }
+    fun rate(agreementId: String, stars: Int, comment: String?) =
+        viewModelScope.launch { repo.rate(agreementId, stars, comment) }
     fun dismiss(opId: String) = viewModelScope.launch { repo.dismissOp(opId) }
 }

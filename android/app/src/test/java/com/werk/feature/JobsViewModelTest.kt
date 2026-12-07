@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,9 +60,10 @@ class JobsViewModelTest {
         override suspend fun confirmDone(agreementId: String) {}
         override suspend fun recordPaid(agreementId: String, declaration: String) {}
         override suspend fun report(agreementId: String, type: String, details: String?) {}
+        override suspend fun rate(agreementId: String, stars: Int, comment: String?) {}
         override suspend fun dismissOp(opId: String) {}
         override suspend fun requestOtp(phone: String) = OtpRequestResponse()
-        override suspend fun signIn(phone: String, code: String) {}
+        override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) {}
         override suspend fun signOut() {}
     }
 
@@ -120,3 +122,69 @@ class JobsViewModelTest {
         assertEquals("j1", vm.state.first().job?.id)
     }
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SignInViewModelTest {
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `sends the chosen role and starts fresh after signing in`() = runTest {
+        var signedIn: Triple<String, String, String>? = null
+        val repo = object : WerkRepository by NoRepo {
+            override suspend fun requestOtp(phone: String) = OtpRequestResponse(devCode = "123456")
+            override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) { signedIn = Triple(phone, code, role) }
+        }
+        val vm = com.werk.feature.onboarding.SignInViewModel(repo, showDevCode = true)
+        vm.onRoleChange("poster"); vm.onPhoneChange("0241234567"); vm.requestCode()
+        assertEquals("123456", vm.state.value.devCode)
+        vm.onCodeChange("123456"); vm.verify()
+        assertEquals(Triple("+233241234567", "123456", "poster"), signedIn)
+        assertEquals(com.werk.feature.onboarding.SignInUiState(), vm.state.value)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AgentInviteCodeTest {
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `a wrong invite code keeps the code step so the same OTP can be retried`() = runTest {
+        val calls = mutableListOf<Pair<String, String?>>()
+        val repo = object : WerkRepository by NoRepo {
+            override suspend fun requestOtp(phone: String) = OtpRequestResponse()
+            override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) {
+                calls += code to inviteCode
+                if (!inviteCode.equals("WERK-AGENT-DEMO", ignoreCase = true)) {
+                    throw com.werk.core.network.ApiException(403, "NOT_ALLOWED", "That agent invite code is not right.")
+                }
+            }
+        }
+        val vm = com.werk.feature.onboarding.SignInViewModel(repo, showDevCode = false)
+        vm.onRoleChange("agent"); vm.onInviteCodeChange("WERK-AGNT"); vm.onPhoneChange("0241234567"); vm.requestCode()
+        vm.onCodeChange("654321"); vm.verify()
+
+        assertEquals(R.string.signin_invite_wrong, vm.state.value.error)
+        assertEquals(com.werk.feature.onboarding.SignInUiState.Step.CODE, vm.state.value.step)
+        assertEquals("654321", vm.state.value.code)
+
+        vm.onInviteCodeChange("werk-agent-demo"); vm.verify()
+        assertEquals(listOf("654321" to "WERK-AGNT", "654321" to "werk-agent-demo"), calls)
+        assertEquals(com.werk.feature.onboarding.SignInUiState(), vm.state.value)
+    }
+
+    @Test fun `the invite code is only sent for the agent role`() = runTest {
+        var sent: String? = "unset"
+        val repo = object : WerkRepository by NoRepo {
+            override suspend fun requestOtp(phone: String) = OtpRequestResponse()
+            override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) { sent = inviteCode }
+        }
+        val vm = com.werk.feature.onboarding.SignInViewModel(repo, showDevCode = false)
+        vm.onRoleChange("agent"); vm.onInviteCodeChange("WERK-AGENT-DEMO"); vm.onRoleChange("worker")
+        vm.onPhoneChange("0241234567"); vm.requestCode(); vm.onCodeChange("123456"); vm.verify()
+        assertNull(sent)
+    }
+}
+
+private val NoRepo: WerkRepository = java.lang.reflect.Proxy.newProxyInstance(
+    WerkRepository::class.java.classLoader, arrayOf(WerkRepository::class.java),
+) { _, _, _ -> throw UnsupportedOperationException() } as WerkRepository

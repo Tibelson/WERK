@@ -13,6 +13,7 @@ import com.werk.core.database.OutboxOp
 import com.werk.core.database.WerkDatabase
 import com.werk.core.network.OtpRequestResponse
 import com.werk.core.network.WerkApi
+import com.werk.core.network.collectPages
 import com.werk.core.sync.RoomSyncStore
 import com.werk.core.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,10 +46,11 @@ interface WerkRepository {
     suspend fun confirmDone(agreementId: String)
     suspend fun recordPaid(agreementId: String, declaration: String)
     suspend fun report(agreementId: String, type: String, details: String?)
+    suspend fun rate(agreementId: String, stars: Int, comment: String?)
     suspend fun dismissOp(opId: String)
 
     suspend fun requestOtp(phone: String): OtpRequestResponse
-    suspend fun signIn(phone: String, code: String)
+    suspend fun signIn(phone: String, code: String, role: String, inviteCode: String? = null)
     suspend fun signOut()
 }
 
@@ -59,6 +61,9 @@ class DefaultWerkRepository(
     private val session: SessionStore,
     private val scheduler: SyncScheduler,
     private val onSignedOut: () -> Unit = {},
+    /** Runs while the session is still valid (DELETE /v1/me/devices). */
+    private val beforeSignOut: suspend () -> Unit = {},
+    private val afterSignIn: suspend () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : WerkRepository {
 
@@ -76,9 +81,10 @@ class DefaultWerkRepository(
         db.meta().observe(RoomSyncStore.KEY_LAST_SYNCED).map { it?.toLongOrNull() }
 
     override suspend fun refreshJobs() {
-        val page = api.listJobs()
+        // Up to 3 pages (60 jobs, ~15 KB gzipped); the rest arrive through sync/changes.
+        val items = collectPages(3) { c -> api.listJobs(c).let { it.items to it.nextCursor } }
         db.withTransaction {
-            for (dto in page.items) db.jobs().upsert(dto.toEntity(db.jobs().get(dto.id)))
+            for (dto in items) db.jobs().upsert(dto.toEntity(db.jobs().get(dto.id)))
             db.meta().put(com.werk.core.database.SyncMeta(RoomSyncStore.KEY_LAST_SYNCED, clock().toString()))
         }
         scheduler.syncNow()
@@ -123,6 +129,14 @@ class DefaultWerkRepository(
         }.toString(),
     )
 
+    override suspend fun rate(agreementId: String, stars: Int, comment: String?) = queue(
+        OpType.RATE, agreementId,
+        buildJsonObject {
+            put("agreement_id", agreementId); put("stars", stars.coerceIn(1, 5))
+            if (!comment.isNullOrBlank()) put("comment", comment.trim().take(500))
+        }.toString(),
+    )
+
     private suspend fun queue(type: String, agreementId: String, payload: String) {
         db.outbox().upsert(OutboxOp(UUID.randomUUID().toString(), type, agreementId, payload, clock()))
         scheduler.syncNow()
@@ -132,8 +146,8 @@ class DefaultWerkRepository(
 
     override suspend fun requestOtp(phone: String) = api.requestOtp(phone)
 
-    override suspend fun signIn(phone: String, code: String) {
-        val pair = api.verifyOtp(phone, code, role = "worker")
+    override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) {
+        val pair = api.verifyOtp(phone, code, role = role, inviteCode = inviteCode)
         val user = pair.user
         session.save(
             Session(
@@ -142,13 +156,15 @@ class DefaultWerkRepository(
             ),
         )
         scheduler.syncNow()
+        runCatching { afterSignIn() }
     }
 
     override suspend fun signOut() {
+        runCatching { beforeSignOut() }
         session.clear()
         db.withTransaction {
             db.jobs().clear(); db.applications().clear(); db.agreements().clear()
-            db.outbox().clear(); db.meta().clear()
+            db.outbox().clear(); db.meta().clear(); db.me().clear(); db.applicants().clear(); db.registeredWorkers().clear()
         }
         onSignedOut()
     }

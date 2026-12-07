@@ -7,6 +7,8 @@ plugins {
 }
 
 val apiBaseUrl = (findProperty("werk.apiBaseUrl") as String?) ?: "http://10.0.2.2:3001"
+// No google-services.json in the repo, so FCM is off; this fakes a token to exercise PUT/DELETE /v1/me/devices.
+val fakePushToken = (findProperty("werk.fakePushToken") as String?) == "true"
 
 android {
     namespace = "com.werk"
@@ -29,6 +31,7 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
             // dev_code from /auth/otp/request is shown only in debug builds.
             buildConfigField("boolean", "SHOW_DEV_CODE", "true")
+            buildConfigField("boolean", "FAKE_PUSH_TOKEN", "$fakePushToken")
         }
         release {
             isMinifyEnabled = true
@@ -36,6 +39,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
             buildConfigField("boolean", "SHOW_DEV_CODE", "false")
+            buildConfigField("boolean", "FAKE_PUSH_TOKEN", "false")
             // Signed with the debug key so the course submission APK installs; replace for Play.
             signingConfig = signingConfigs.getByName("debug")
         }

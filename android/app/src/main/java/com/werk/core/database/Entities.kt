@@ -24,6 +24,9 @@ data class JobEntity(
     val requirements: String? = null,
     val posterName: String? = null,
     val hasDetail: Boolean = false,
+    /** Known from job detail, or set locally when this phone posted it. */
+    val posterId: String? = null,
+    val slots: Int? = null,
 )
 
 object AppStatus {
@@ -47,6 +50,21 @@ data class ApplicationEntity(
     val agreementId: String? = null,
     val createdAt: String,
     val syncError: String? = null,
+)
+
+/** An applicant as the poster sees them (GET /v1/jobs/{id}/applications). No ID data, ever. */
+@Entity(tableName = "applicants", indices = [Index("jobId")])
+data class ApplicantEntity(
+    @PrimaryKey val applicationId: String,
+    val jobId: String,
+    val workerId: String,
+    val name: String?,
+    val status: String,
+    val verificationTier: String,
+    val ratingAvg: Double?,
+    val jobsCompleted: Int,
+    val message: String?,
+    val appliedAt: String?,
 )
 
 @Entity(tableName = "agreements")
@@ -78,6 +96,8 @@ object OpType {
     const val COMPLETE = "COMPLETE"
     const val PAID = "PAID"
     const val REPORT = "REPORT"
+    const val RATE = "RATE"
+    const val REGISTER_WORKER = "REGISTER_WORKER"
 }
 
 object OpStatus {
@@ -105,3 +125,56 @@ data class OutboxOp(
 
 @Entity(tableName = "sync_meta")
 data class SyncMeta(@PrimaryKey val key: String, val value: String)
+
+/**
+ * A worker this agent registered (architecture.md §8.2). The id is the op id,
+ * which the server keeps as the user id. Only the masked phone is stored here;
+ * the full number lives in the outbox payload until the server has answered.
+ */
+@Entity(tableName = "registered_workers")
+data class RegisteredWorkerEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val phoneMasked: String,
+    val area: String,
+    val categories: String,
+    /** pending_sync | pending_confirmation | active | failed */
+    val status: String,
+    val reason: String? = null,
+    val createdAt: String,
+)
+
+object WorkerStatus {
+    const val PENDING_SYNC = "pending_sync"
+    const val PENDING_CONFIRMATION = "pending_confirmation"
+    const val ACTIVE = "active"
+    const val FAILED = "failed"
+}
+
+/** The signed-in user (GET /v1/me). One row; the profile screen reads it from here. */
+@Entity(tableName = "me")
+data class MeEntity(
+    @PrimaryKey val id: String,
+    val phone: String,
+    val role: String,
+    /** phone | id_submitted | id_verified — changes when an admin acts, so it is refreshed, never trusted from the token. */
+    val verificationTier: String,
+    val name: String? = null,
+    val area: String? = null,
+    /** Comma-separated Category values. */
+    val categories: String = "",
+    val bio: String? = null,
+    val ratingAvg: Double? = null,
+    val jobsCompleted: Int = 0,
+) {
+    val categoryList: List<String> get() = categories.split(',').filter { it.isNotBlank() }
+}
+
+object Tier {
+    const val PHONE = "phone"
+    const val ID_SUBMITTED = "id_submitted"
+    const val ID_VERIFIED = "id_verified"
+}
+
+/** The fixed MVP list (research.md §4, openapi Category). */
+val CATEGORIES = listOf("hospitality", "events", "retail", "cleaning", "moving", "errands", "stocktaking", "other")

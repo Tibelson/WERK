@@ -19,6 +19,79 @@ data class MeDto(
     val role: String,
     @SerialName("verification_tier") val verificationTier: String,
     val name: String? = null,
+    val area: String? = null,
+    val categories: List<String>? = null,
+    val bio: String? = null,
+    @SerialName("rating_avg") val ratingAvg: Double? = null,
+    @SerialName("jobs_completed") val jobsCompleted: Int = 0,
+)
+
+/** PATCH /v1/me. Null fields are omitted (explicitNulls = false), so only what changed is sent. */
+@Serializable
+data class MeUpdateDto(
+    val name: String? = null,
+    val area: String? = null,
+    val categories: List<String>? = null,
+    val bio: String? = null,
+)
+
+@Serializable
+data class DeviceTokenDto(val platform: String, val token: String)
+
+@Serializable
+data class VerificationDto(
+    val id: String,
+    @SerialName("id_type") val idType: String,
+    val status: String,
+)
+
+@Serializable
+data class JobCreateDto(
+    val title: String,
+    val category: String,
+    val description: String? = null,
+    @SerialName("pay_amount_pesewas") val payAmountPesewas: Long,
+    @SerialName("pay_unit") val payUnit: String,
+    val area: String,
+    val landmark: String? = null,
+    @SerialName("gps_address") val gpsAddress: String? = null,
+    @SerialName("starts_at") val startsAt: String,
+    @SerialName("duration_minutes") val durationMinutes: Int? = null,
+    val slots: Int,
+    val requirements: String? = null,
+)
+
+@Serializable
+data class ApplicantDto(
+    @SerialName("application_id") val applicationId: String,
+    @SerialName("worker_id") val workerId: String,
+    val name: String? = null,
+    val status: String,
+    @SerialName("verification_tier") val verificationTier: String = "phone",
+    @SerialName("rating_avg") val ratingAvg: Double? = null,
+    @SerialName("jobs_completed") val jobsCompleted: Int = 0,
+    val message: String? = null,
+    @SerialName("applied_at") val appliedAt: String? = null,
+)
+
+@Serializable
+data class ApplicantPage(val items: List<ApplicantDto>, @SerialName("next_cursor") val nextCursor: String? = null)
+
+@Serializable
+data class RegisteredWorkerDto(
+    val id: String,
+    val name: String,
+    @SerialName("phone_masked") val phoneMasked: String,
+    val area: String,
+    val categories: List<String> = emptyList(),
+    val status: String,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class RegisteredWorkerPage(
+    val items: List<RegisteredWorkerDto>,
+    @SerialName("next_cursor") val nextCursor: String? = null,
 )
 
 @Serializable
@@ -45,6 +118,7 @@ data class JobCompactDto(
 
 @Serializable
 data class PosterDto(
+    val id: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     val verified: Boolean = false,
 )

@@ -31,6 +31,8 @@ fun JobDto.toEntity(existing: JobEntity?): JobEntity = JobEntity(
     durationMinutes = durationMinutes, requirements = requirements,
     posterName = poster?.displayName ?: existing?.posterName,
     hasDetail = true,
+    posterId = poster?.id ?: existing?.posterId,
+    slots = slots,
 )
 
 fun ApplicationDto.toEntity(): ApplicationEntity = ApplicationEntity(

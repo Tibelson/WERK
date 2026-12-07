@@ -12,6 +12,7 @@ import com.werk.core.network.ApplicationDto
 import com.werk.core.network.ChangesDto
 import com.werk.core.network.CompletionDto
 import com.werk.core.network.SyncResultDto
+import com.werk.core.data.afterRegister
 import kotlinx.serialization.json.Json
 
 class RoomSyncStore(
@@ -45,6 +46,13 @@ class RoomSyncStore(
                 OpType.REPORT -> {
                     db.agreements().get(op.targetId)?.let { db.agreements().upsert(it.copy(hasOpenReport = true)) }
                 }
+                OpType.REGISTER_WORKER -> {
+                    val row = db.registeredWorkers().get(op.id)
+                    afterRegister(row, op, result, json)?.let { db.registeredWorkers().upsert(it) }
+                }
+                OpType.RATE -> {
+                    db.agreements().get(op.targetId)?.let { db.agreements().upsert(it.copy(canRate = false)) }
+                }
             }
             db.outbox().delete(op.id)
         } else {
@@ -53,6 +61,14 @@ class RoomSyncStore(
                 db.applications().get(op.id)?.let {
                     db.applications().upsert(it.copy(status = AppStatus.FAILED, syncError = reason))
                 }
+                db.outbox().delete(op.id)
+            } else if (op.type == OpType.REGISTER_WORKER) {
+                // Keep the row so the agent sees why; drop the op so the full phone number leaves the phone.
+                afterRegister(db.registeredWorkers().get(op.id), op, result, json)?.let { db.registeredWorkers().upsert(it) }
+                db.outbox().delete(op.id)
+            } else if (op.type == OpType.RATE && reason == "ALREADY_RATED") {
+                // Already done (another device, or a replay): nothing to tell the user.
+                db.agreements().get(op.targetId)?.let { db.agreements().upsert(it.copy(canRate = false)) }
                 db.outbox().delete(op.id)
             } else {
                 // Keep it so the agreement card can say why, until the user dismisses it.
