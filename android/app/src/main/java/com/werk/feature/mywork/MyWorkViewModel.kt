@@ -35,11 +35,14 @@ data class MyWorkUiState(
     val isOffline: Boolean = false,
     val lastUpdated: Long? = null,
     val isLoading: Boolean = true,
+    /** The same cards, seen from the poster's side (different labels and actions). */
+    val isPoster: Boolean = false,
 )
 
 class MyWorkViewModel(
     private val repo: WerkRepository,
     online: Flow<Boolean>,
+    private val isPoster: Boolean = false,
 ) : ViewModel() {
 
     val state: StateFlow<MyWorkUiState> = combine(
@@ -61,8 +64,9 @@ class MyWorkViewModel(
             isOffline = !isOnline,
             lastUpdated = last,
             isLoading = false,
+            isPoster = isPoster,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState(isPoster = isPoster))
 
     init { repo.syncNow() }
 

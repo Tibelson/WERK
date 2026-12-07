@@ -33,14 +33,18 @@ class AppContainer(context: Context) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    val drafts: com.werk.core.data.DraftStore = com.werk.core.data.PrefsDraftStore(app)
+
     val api = WerkApi(BuildConfig.API_BASE_URL, http, session)
     val db = WerkDatabase.build(app)
     val syncEngine = SyncEngine(api, RoomSyncStore(db, WerkApi.defaultJson), WerkApi.defaultJson)
 
     val repository: WerkRepository =
-        DefaultWerkRepository(db, api, session, scheduler, onSignedOut = { scheduler.cancelAll() })
+        DefaultWerkRepository(db, api, session, scheduler, onSignedOut = { scheduler.cancelAll(); drafts.clear() })
 
     val photos = com.werk.core.image.PhotoLoader(app)
 
     val profile: ProfileRepository = DefaultProfileRepository(db, api, session)
+    val poster: com.werk.core.data.PosterRepository = com.werk.core.data.DefaultPosterRepository(db, api, session, scheduler)
+
 }

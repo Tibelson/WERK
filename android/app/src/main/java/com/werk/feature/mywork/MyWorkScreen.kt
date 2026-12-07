@@ -91,7 +91,7 @@ fun MyWorkScreen(state: MyWorkUiState, actions: MyWorkActions) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.my_work_title)) },
+            title = { Text(stringResource(if (state.isPoster) R.string.nav_agreements else R.string.my_work_title)) },
             actions = {
                 IconButton(onClick = actions.onRefresh) {
                     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
@@ -100,14 +100,17 @@ fun MyWorkScreen(state: MyWorkUiState, actions: MyWorkActions) {
         )
         if (state.isOffline) OfflineBanner(state.lastUpdated)
         // Scrollable so labels never break mid-word at 200% font scale.
+        val tabs = if (state.isPoster) listOf(R.string.tab_upcoming, R.string.tab_completed)
+        else listOf(R.string.tab_applied, R.string.tab_upcoming, R.string.tab_completed)
+        if (tab >= tabs.size) tab = 0
         PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-            listOf(R.string.tab_applied, R.string.tab_upcoming, R.string.tab_completed).forEachIndexed { i, label ->
+            tabs.forEachIndexed { i, label ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label), maxLines = 1, softWrap = false) })
             }
         }
         if (state.isLoading) return@Column Loading()
-        when (tab) {
-            0 -> if (state.applications.isEmpty()) {
+        when (tabs[tab]) {
+            R.string.tab_applied -> if (state.applications.isEmpty()) {
                 CenteredMessage(stringResource(R.string.empty_applied))
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -117,8 +120,8 @@ fun MyWorkScreen(state: MyWorkUiState, actions: MyWorkActions) {
                     }
                 }
             }
-            1 -> AgreementList(state.upcoming, R.string.empty_upcoming, actions)
-            else -> AgreementList(state.completed, R.string.empty_completed, actions)
+            R.string.tab_upcoming -> AgreementList(state.upcoming, R.string.empty_upcoming, actions, state.isPoster)
+            else -> AgreementList(state.completed, R.string.empty_completed, actions, state.isPoster)
         }
     }
 }
@@ -150,14 +153,16 @@ private fun ApplicationRow(item: ApplicationWithJob, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AgreementList(cards: List<AgreementCard>, emptyText: Int, actions: MyWorkActions) {
+private fun AgreementList(cards: List<AgreementCard>, emptyText: Int, actions: MyWorkActions, isPoster: Boolean) {
     if (cards.isEmpty()) return CenteredMessage(stringResource(emptyText))
     LazyColumn(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
     ) {
-        items(cards, key = { it.agreement.id }) { AgreementCardView(it, actions) }
+        items(cards, key = { it.agreement.id }) {
+            if (isPoster) PosterAgreementCardView(it, actions) else AgreementCardView(it, actions)
+        }
     }
 }
 
@@ -268,15 +273,88 @@ private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
     }
 }
 
+/** The poster's view of the same agreement: confirm done, mark paid, rate, report. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String?) -> Unit) {
+private fun PosterAgreementCardView(card: AgreementCard, actions: MyWorkActions) {
+    val a = card.agreement
+    var reporting by remember { mutableStateOf(false) }
+    var rating by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(a.jobTitle ?: "—", style = MaterialTheme.typography.titleMedium)
+            val spoken = paySpoken(a.payAmountPesewas, a.payUnit)
+            Text(
+                payText(a.payAmountPesewas, a.payUnit),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { contentDescription = spoken },
+            )
+            Text(formatWhen(a.startsAt))
+            a.locationText?.let { Text(it) }
+
+            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), Warn700)
+            if (a.workerConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed), Brand500)
+            if (a.posterConfirmedAt != null) {
+                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), Brand500)
+                if (a.workerConfirmedAt == null) StatusLine(Icons.Filled.Info, stringResource(R.string.waiting_worker), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.you_marked_paid), Brand500)
+            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed_paid), Brand500)
+
+            for (op in card.pending) StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), Warn700)
+            for (op in card.rejected) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusLine(Icons.Filled.Warning, stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)), Danger700, Modifier.weight(1f))
+                    TextButton(onClick = { actions.onDismiss(op.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.dismiss)) }
+                }
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                a.contactPhone?.let { phone ->
+                    OutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.call_worker))
+                    }
+                }
+                if (a.posterConfirmedAt == null && !a.hasOpenReport && !card.isPending(OpType.COMPLETE)) {
+                    Button(onClick = { actions.onConfirmDone(a.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.confirm_done))
+                    }
+                }
+                if (a.posterMarkedPaidAt == null && !card.isPending(OpType.PAID)) {
+                    OutlinedButton(onClick = { actions.onRecordPaid(a.id, "marked_paid") }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.mark_paid))
+                    }
+                }
+                if (card.showRate) {
+                    Button(onClick = { rating = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.rate)) }
+                }
+                if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
+                    TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.report_problem))
+                    }
+                }
+            }
+        }
+    }
+    if (rating) RateDialog(onDismiss = { rating = false }, onSend = { s, c -> rating = false; actions.onRate(a.id, s, c) })
+    if (reporting) {
+        ReportDialog(
+            onDismiss = { reporting = false },
+            onSend = { type, details -> reporting = false; actions.onReport(a.id, type, details) },
+            isPoster = true,
+        )
+    }
+}
+
+@Composable
+private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String?) -> Unit, isPoster: Boolean = false) {
     val types = listOf(
-        "no_show" to R.string.report_no_show,
-        "not_paid" to R.string.report_not_paid,
+        "no_show" to if (isPoster) R.string.report_no_show_worker else R.string.report_no_show,
+        "not_paid" to if (isPoster) R.string.report_not_paid_worker else R.string.report_not_paid,
         "unsafe" to R.string.report_unsafe,
         "other" to R.string.report_other,
     )
-    var selected by rememberSaveable { mutableStateOf("not_paid") }
+    var selected by rememberSaveable { mutableStateOf(if (isPoster) "no_show" else "not_paid") }
     var details by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,

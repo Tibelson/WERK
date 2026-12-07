@@ -157,7 +157,7 @@ class DefaultWerkRepository(
         session.clear()
         db.withTransaction {
             db.jobs().clear(); db.applications().clear(); db.agreements().clear()
-            db.outbox().clear(); db.meta().clear(); db.me().clear()
+            db.outbox().clear(); db.meta().clear(); db.me().clear(); db.applicants().clear()
         }
         onSignedOut()
     }

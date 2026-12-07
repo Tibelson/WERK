@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,7 +90,7 @@ private fun JobBody(job: JobEntity, state: JobDetailUiState, onApply: () -> Unit
         SectionHeading(stringResource(R.string.job_when))
         Text(formatWhen(job.startsAt))
         job.durationMinutes?.let { Text(stringResource(R.string.job_duration, it / 60, it % 60)) }
-        Text(stringResource(R.string.slots_left, job.slotsRemaining))
+        Text(pluralStringResource(R.plurals.slots_left, job.slotsRemaining, job.slotsRemaining))
 
         job.description?.takeIf { it.isNotBlank() }?.let {
             SectionHeading(stringResource(R.string.job_about))

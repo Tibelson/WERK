@@ -55,6 +55,15 @@ import com.werk.feature.profile.ProfileViewModel
 import kotlinx.coroutines.flow.combine
 import androidx.core.content.FileProvider
 import com.werk.feature.verify.VerifyActions
+import androidx.compose.material.icons.automirrored.filled.List
+import com.werk.feature.applicants.ApplicantsActions
+import com.werk.feature.applicants.ApplicantsScreen
+import com.werk.feature.applicants.ApplicantsViewModel
+import com.werk.feature.post.MyJobsScreen
+import com.werk.feature.post.MyJobsViewModel
+import com.werk.feature.post.PostJobActions
+import com.werk.feature.post.PostJobScreen
+import com.werk.feature.post.PostJobViewModel
 import com.werk.feature.verify.VerifyScreen
 import com.werk.feature.verify.VerifyViewModel
 import kotlinx.coroutines.launch
@@ -84,17 +93,33 @@ private fun WerkRoot(c: AppContainer) {
         return
     }
     LaunchedEffect(session?.userId) { c.scheduler.schedulePeriodic() }
-    MainScaffold(c)
+    // Keyed on the user so a different account (and role) gets a fresh nav graph and ViewModels.
+    androidx.compose.runtime.key(session?.userId, session?.role) { MainScaffold(c, session?.role ?: "worker") }
 }
 
 private enum class Tab(val route: String, val label: Int, val icon: ImageVector) {
     Jobs("jobs", R.string.nav_jobs, Icons.Filled.Search),
+    MyJobs("myjobs", R.string.nav_my_jobs, Icons.AutoMirrored.Filled.List),
     MyWork("mywork", R.string.nav_my_work, Icons.Filled.DateRange),
+    Agreements("mywork", R.string.nav_agreements, Icons.Filled.DateRange),
     Profile("profile", R.string.nav_profile, Icons.Filled.Person),
+    ;
+
+    companion object {
+        fun forRole(role: String) = when (role) {
+            "poster" -> listOf(MyJobs, Agreements, Profile)
+            else -> listOf(Jobs, MyWork, Profile)
+        }
+    }
 }
 
+/** Full-screen routes: no bottom bar. */
+private fun isDetail(route: String?) =
+    route != null && (route.startsWith("job/") || route.startsWith("applicants/") || route == "verify" || route == "post")
+
 @Composable
-private fun MainScaffold(c: AppContainer) {
+private fun MainScaffold(c: AppContainer, role: String) {
+    val tabs = Tab.forRole(role)
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -124,9 +149,9 @@ private fun MainScaffold(c: AppContainer) {
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (route?.startsWith("job/") != true && route != "verify") {
+            if (!isDetail(route)) {
                 NavigationBar {
-                    Tab.entries.forEach { t ->
+                    tabs.forEach { t ->
                         NavigationBarItem(
                             selected = route == t.route,
                             onClick = {
@@ -144,7 +169,47 @@ private fun MainScaffold(c: AppContainer) {
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = Tab.Jobs.route, modifier = Modifier.padding(pad)) {
+        NavHost(nav, startDestination = tabs.first().route, modifier = Modifier.padding(pad)) {
+            composable(Tab.MyJobs.route) {
+                val vm: MyJobsViewModel = viewModel(
+                    factory = viewModelFactory { initializer { MyJobsViewModel(c.poster, c.network.online, c.repository.lastUpdated()) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                MyJobsScreen(state, vm::refresh, onOpen = { nav.navigate("applicants/$it") }, onPost = { nav.navigate("post") })
+            }
+            composable("post") {
+                val vm: PostJobViewModel = viewModel(
+                    factory = viewModelFactory { initializer { PostJobViewModel(c.poster, c.drafts, c.network.online) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                val posted = stringResource(R.string.post_posted)
+                PostJobScreen(
+                    state,
+                    PostJobActions(
+                        onUpdate = vm::update, onNext = vm::next, onBack = vm::back, onGoTo = vm::goTo, onPost = vm::post,
+                        onClose = { nav.popBackStack() },
+                        onPosted = { id ->
+                            scope.launch { snackbar.showSnackbar(posted) }
+                            nav.navigate("applicants/$id") { popUpTo("post") { inclusive = true } }
+                        },
+                    ),
+                )
+            }
+            composable("applicants/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val vm: ApplicantsViewModel = viewModel(
+                    factory = viewModelFactory { initializer { ApplicantsViewModel(id, c.poster, c.network.online) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                state.message?.let { msg ->
+                    val text = stringResource(msg)
+                    LaunchedEffect(msg) { snackbar.showSnackbar(text); vm.messageShown() }
+                }
+                ApplicantsScreen(
+                    state,
+                    ApplicantsActions(onBack = { nav.popBackStack() }, onRefresh = vm::refresh, onAccept = vm::accept, onReject = vm::reject),
+                )
+            }
             composable(Tab.Jobs.route) {
                 val vm: JobsViewModel = viewModel(
                     factory = viewModelFactory { initializer { JobsViewModel(c.repository, c.network.online) } },
@@ -166,7 +231,7 @@ private fun MainScaffold(c: AppContainer) {
             }
             composable(Tab.MyWork.route) {
                 val vm: MyWorkViewModel = viewModel(
-                    factory = viewModelFactory { initializer { MyWorkViewModel(c.repository, c.network.online) } },
+                    factory = viewModelFactory { initializer { MyWorkViewModel(c.repository, c.network.online, isPoster = role == "poster") } },
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 MyWorkScreen(

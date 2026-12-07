@@ -55,7 +55,6 @@
     <string name="pay_spoken_hour_whole">%1$d Ghana cedis per hour</string>
     <string name="pay_spoken_shift_whole">%1$d Ghana cedis per shift</string>
     <string name="pay_spoken_task_whole">%1$d Ghana cedis per task</string>
-    <string name="slots_left">%1$d places left</string>
     <string name="row_applied">Applied</string>
 
     <!-- Job detail -->
@@ -165,6 +164,82 @@
     <string name="role_agent">Agent</string>
     <string name="role_admin">Admin</string>
 
+    <!-- Poster -->
+    <string name="nav_my_jobs">My jobs</string>
+    <string name="nav_agreements">Agreements</string>
+    <string name="my_jobs_title">My jobs</string>
+    <string name="my_jobs_empty">You have not posted a job from this phone yet.</string>
+    <string name="job_status_open">Open</string>
+    <string name="job_status_filled">Filled</string>
+    <string name="job_status_in_progress">In progress</string>
+    <string name="job_status_completed">Completed</string>
+    <string name="job_status_cancelled">Cancelled</string>
+    <string name="post_title">Post a job</string>
+    <string name="post_step_of">Step %1$d of %2$d · %3$s</string>
+    <string name="post_step_what">What</string>
+    <string name="post_step_where">Where</string>
+    <string name="post_step_when">When &amp; pay</string>
+    <string name="post_step_review">Review</string>
+    <string name="post_job_title">Job title</string>
+    <string name="post_job_title_hint">For example: Waiter for a wedding</string>
+    <string name="post_category">Category</string>
+    <string name="post_description">What the worker will do (optional)</string>
+    <string name="post_requirements">Requirements (optional)</string>
+    <string name="post_landmark">Landmark (optional)</string>
+    <string name="post_landmark_hint">For example: behind Adum post office</string>
+    <string name="post_gps">GhanaPost GPS address (optional)</string>
+    <string name="post_gps_hint">AK-039-5028</string>
+    <string name="post_date">Date</string>
+    <string name="post_today">Today</string>
+    <string name="post_tomorrow">Tomorrow</string>
+    <string name="post_other_date">Other date</string>
+    <string name="post_time">Start time (24h)</string>
+    <string name="post_hours">Hours</string>
+    <string name="post_hours_value">%1$d hours</string>
+    <string name="post_pay">Pay in GHS</string>
+    <string name="post_pay_hint">80.00</string>
+    <string name="unit_shift">Per shift</string>
+    <string name="unit_hour">Per hour</string>
+    <string name="unit_task">Per task</string>
+    <string name="post_slots">Workers needed</string>
+    <string name="post_slots_value">%1$d workers needed</string>
+    <string name="post_next">Next</string>
+    <string name="post_change">Change</string>
+    <string name="post_submit">Post job</string>
+    <string name="post_posting">Posting…</string>
+    <string name="post_draft_saved">Your draft is saved on this phone after every step.</string>
+    <string name="post_posted">Job posted ✓</string>
+    <string name="post_offline">You\'re offline. Your draft is saved; post it when you\'re connected.</string>
+    <string name="post_not_poster">Only poster accounts can post jobs.</string>
+    <string name="post_invalid">Some details need fixing.</string>
+    <string name="post_err_title">Give the job a title (at least 3 letters).</string>
+    <string name="post_err_category">Pick a category.</string>
+    <string name="post_err_area">Enter the area.</string>
+    <string name="post_err_date">Pick today or a later date.</string>
+    <string name="post_err_time">Enter a start time in the future, like 08:00.</string>
+    <string name="post_err_hours">Enter between 1 and 24 hours.</string>
+    <string name="post_err_pay">Enter the pay, like 80 or 80.50.</string>
+    <string name="post_err_slots">Enter between 1 and 50 workers.</string>
+    <string name="ok">OK</string>
+    <string name="applicants_title">Applicants</string>
+    <string name="applicants_empty">No applicants yet. We\'ll show them here as they apply.</string>
+    <string name="applicant_unnamed">Worker (no name yet)</string>
+    <string name="applied_at">Applied %1$s</string>
+    <string name="accept">Accept</string>
+    <string name="reject">Reject</string>
+    <string name="working">Working…</string>
+    <string name="applicant_accepted">Accepted ✓ The agreement is in Agreements.</string>
+    <string name="applicant_rejected">Applicant rejected.</string>
+    <string name="applicant_slots_full">All places for this job are filled.</string>
+    <string name="call_worker">Call worker</string>
+    <string name="worker_confirmed">The worker confirmed the work is done</string>
+    <string name="waiting_worker">Waiting for the worker to confirm</string>
+    <string name="mark_paid">I paid the worker</string>
+    <string name="you_marked_paid">You marked this as paid</string>
+    <string name="worker_confirmed_paid">The worker confirmed they were paid</string>
+    <string name="report_no_show_worker">The worker did not show up</string>
+    <string name="report_not_paid_worker">Payment problem</string>
+
     <!-- Verification -->
     <string name="verify_title">Verify my ID</string>
     <string name="verify_intro">Posters trust verified workers more. An admin checks your ID, usually within a day.</string>
@@ -196,6 +271,14 @@
     <string name="cat_errands">Errands</string>
     <string name="cat_stocktaking">Stocktaking</string>
     <string name="cat_other">Other</string>
+    <plurals name="slots_left">
+        <item quantity="one">%1$d place left</item>
+        <item quantity="other">%1$d places left</item>
+    </plurals>
+    <plurals name="applicants_waiting">
+        <item quantity="one">%1$d applicant waiting</item>
+        <item quantity="other">%1$d applicants waiting</item>
+    </plurals>
     <plurals name="rate_stars_cd">
         <item quantity="one">%1$d star</item>
         <item quantity="other">%1$d stars</item>

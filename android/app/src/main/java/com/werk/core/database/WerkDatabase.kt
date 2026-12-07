@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         JobEntity::class, ApplicationEntity::class, AgreementEntity::class, OutboxOp::class, SyncMeta::class,
-        MeEntity::class,
+        MeEntity::class, ApplicantEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class WerkDatabase : RoomDatabase() {
@@ -22,6 +22,7 @@ abstract class WerkDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun meta(): MetaDao
     abstract fun me(): MeDao
+    abstract fun applicants(): ApplicantDao
 
     companion object {
         fun build(context: Context): WerkDatabase =
@@ -38,6 +39,19 @@ abstract class WerkDatabase : RoomDatabase() {
                             "`verificationTier` TEXT NOT NULL, `name` TEXT, `area` TEXT, `categories` TEXT NOT NULL, " +
                             "`bio` TEXT, `ratingAvg` REAL, `jobsCompleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                     )
+                }
+            },
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `jobs` ADD COLUMN `posterId` TEXT")
+                    db.execSQL("ALTER TABLE `jobs` ADD COLUMN `slots` INTEGER")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `applicants` (`applicationId` TEXT NOT NULL, `jobId` TEXT NOT NULL, " +
+                            "`workerId` TEXT NOT NULL, `name` TEXT, `status` TEXT NOT NULL, `verificationTier` TEXT NOT NULL, " +
+                            "`ratingAvg` REAL, `jobsCompleted` INTEGER NOT NULL, `message` TEXT, `appliedAt` TEXT, " +
+                            "PRIMARY KEY(`applicationId`))",
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_applicants_jobId` ON `applicants` (`jobId`)")
                 }
             },
         )

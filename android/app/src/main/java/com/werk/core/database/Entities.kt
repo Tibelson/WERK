@@ -24,6 +24,9 @@ data class JobEntity(
     val requirements: String? = null,
     val posterName: String? = null,
     val hasDetail: Boolean = false,
+    /** Known from job detail, or set locally when this phone posted it. */
+    val posterId: String? = null,
+    val slots: Int? = null,
 )
 
 object AppStatus {
@@ -47,6 +50,21 @@ data class ApplicationEntity(
     val agreementId: String? = null,
     val createdAt: String,
     val syncError: String? = null,
+)
+
+/** An applicant as the poster sees them (GET /v1/jobs/{id}/applications). No ID data, ever. */
+@Entity(tableName = "applicants", indices = [Index("jobId")])
+data class ApplicantEntity(
+    @PrimaryKey val applicationId: String,
+    val jobId: String,
+    val workerId: String,
+    val name: String?,
+    val status: String,
+    val verificationTier: String,
+    val ratingAvg: Double?,
+    val jobsCompleted: Int,
+    val message: String?,
+    val appliedAt: String?,
 )
 
 @Entity(tableName = "agreements")

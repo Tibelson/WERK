@@ -17,12 +17,27 @@ interface JobDao {
     @Query("SELECT * FROM jobs WHERE id = :id")
     suspend fun get(id: String): JobEntity?
 
+    @Query(
+        """SELECT j.*, (SELECT COUNT(*) FROM applications a WHERE a.jobId = j.id AND a.workerId != :posterId
+                        AND a.status = 'pending') AS pendingApplicants
+           FROM jobs j WHERE j.posterId = :posterId ORDER BY j.startsAt DESC""",
+    )
+    fun observeByPoster(posterId: String): Flow<List<PosterJobRow>>
+
+    @Query("SELECT id FROM jobs WHERE posterId = :posterId")
+    suspend fun listByPoster(posterId: String): List<String>
+
     @Upsert
     suspend fun upsert(job: JobEntity)
 
     @Query("DELETE FROM jobs")
     suspend fun clear()
 }
+
+data class PosterJobRow(
+    @Embedded val job: JobEntity,
+    val pendingApplicants: Int,
+)
 
 data class ApplicationWithJob(
     @Embedded val application: ApplicationEntity,
@@ -110,6 +125,27 @@ interface MetaDao {
     suspend fun put(meta: SyncMeta)
 
     @Query("DELETE FROM sync_meta")
+    suspend fun clear()
+}
+
+@Dao
+interface ApplicantDao {
+    @Query("SELECT * FROM applicants WHERE jobId = :jobId ORDER BY appliedAt")
+    fun observe(jobId: String): Flow<List<ApplicantEntity>>
+
+    @Query("SELECT * FROM applicants WHERE applicationId = :id")
+    suspend fun get(id: String): ApplicantEntity?
+
+    @Upsert
+    suspend fun upsertAll(rows: List<ApplicantEntity>)
+
+    @Upsert
+    suspend fun upsert(row: ApplicantEntity)
+
+    @Query("DELETE FROM applicants WHERE jobId = :jobId")
+    suspend fun clearJob(jobId: String)
+
+    @Query("DELETE FROM applicants")
     suspend fun clear()
 }
 
