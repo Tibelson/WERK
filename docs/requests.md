@@ -13,4 +13,10 @@ Format:
 
 ## Open
 
+### [ios] Sync channel on the backend that clients run against
+- File(s): branch `claude/pensive-chandrasekhar-9b750c` (commit e71ff7a, `backend/src/channels/sync/`)
+- Change: merge the sync channel into main, so `npm run be:dev` on :3001 serves `POST /v1/sync` and `GET /v1/sync/changes`
+- Why: the iOS app syncs only through these two endpoints; the backend on main returns 404 for them
+- Stub used meanwhile: ran that branch's backend on :3002 and launched the app with `WERK_API_BASE_URL=http://127.0.0.1:3002`
+
 ## Done
