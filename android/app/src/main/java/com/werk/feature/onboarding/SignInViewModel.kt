@@ -57,7 +57,11 @@ class SignInViewModel(
         val s = _state.value
         val phone = s.phone ?: return
         if (s.code.length != 6) return _state.update { it.copy(error = R.string.signin_code_invalid) }
-        run { repo.signIn(phone, s.code, s.role) }
+        run {
+            repo.signIn(phone, s.code, s.role)
+            // The screen comes back after sign-out; start it fresh, not on the last person's code step.
+            _state.value = SignInUiState()
+        }
     }
 
     private fun run(block: suspend () -> Unit) {
