@@ -11,6 +11,7 @@ import com.werk.core.database.WerkDatabase
 import com.werk.core.network.ApplicantDto
 import com.werk.core.network.JobCreateDto
 import com.werk.core.network.WerkApi
+import com.werk.core.network.collectPages
 import com.werk.core.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -102,10 +103,10 @@ class DefaultPosterRepository(
     }
 
     override suspend fun refreshApplicants(jobId: String) {
-        val page = api.listApplicants(jobId)
+        val items = collectPages(10) { c -> api.listApplicants(jobId, c).let { it.items to it.nextCursor } }
         db.withTransaction {
             db.applicants().clearJob(jobId)
-            db.applicants().upsertAll(page.items.map { it.toEntity(jobId) })
+            db.applicants().upsertAll(items.map { it.toEntity(jobId) })
         }
     }
 

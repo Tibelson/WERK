@@ -100,8 +100,8 @@ class WerkApi(
     suspend fun createJob(job: JobCreateDto): JobDto =
         json.decodeFromString(call("POST", "/v1/jobs", json.encodeToString(JobCreateDto.serializer(), job)))
 
-    suspend fun listApplicants(jobId: String): ApplicantPage =
-        json.decodeFromString(call("GET", "/v1/jobs/$jobId/applications"))
+    suspend fun listApplicants(jobId: String, cursor: String? = null): ApplicantPage =
+        json.decodeFromString(call("GET", "/v1/jobs/$jobId/applications" + cursorQuery(cursor, first = true)))
 
     suspend fun acceptApplication(applicationId: String, idempotencyKey: String): AgreementDto =
         json.decodeFromString(
@@ -114,7 +114,11 @@ class WerkApi(
         )
 
     // ── agent ──
-    suspend fun agentWorkers(): RegisteredWorkerPage = json.decodeFromString(call("GET", "/v1/agent/workers"))
+    suspend fun agentWorkers(cursor: String? = null): RegisteredWorkerPage =
+        json.decodeFromString(call("GET", "/v1/agent/workers" + cursorQuery(cursor, first = true)))
+
+    private fun cursorQuery(cursor: String?, first: Boolean): String =
+        if (cursor == null) "" else (if (first) "?" else "&") + "cursor=" + java.net.URLEncoder.encode(cursor, "UTF-8")
 
     private suspend fun call(
         method: String,

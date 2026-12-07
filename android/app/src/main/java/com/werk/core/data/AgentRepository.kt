@@ -10,6 +10,7 @@ import com.werk.core.database.WorkerStatus
 import com.werk.core.network.RegisteredWorkerDto
 import com.werk.core.network.SyncResultDto
 import com.werk.core.network.WerkApi
+import com.werk.core.network.collectPages
 import com.werk.core.sync.SyncScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -71,9 +72,9 @@ class DefaultAgentRepository(
     }
 
     override suspend fun refresh() {
-        val page = api.agentWorkers()
+        val items = collectPages(10) { c -> api.agentWorkers(c).let { it.items to it.nextCursor } }
         db.withTransaction {
-            for (w in page.items) {
+            for (w in items) {
                 // Never overwrite a row still waiting for its own sync result.
                 val local = db.registeredWorkers().get(w.id)
                 if (local?.status != WorkerStatus.PENDING_SYNC) db.registeredWorkers().upsert(w.toEntity())

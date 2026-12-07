@@ -13,6 +13,7 @@ import com.werk.core.database.OutboxOp
 import com.werk.core.database.WerkDatabase
 import com.werk.core.network.OtpRequestResponse
 import com.werk.core.network.WerkApi
+import com.werk.core.network.collectPages
 import com.werk.core.sync.RoomSyncStore
 import com.werk.core.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,9 +81,10 @@ class DefaultWerkRepository(
         db.meta().observe(RoomSyncStore.KEY_LAST_SYNCED).map { it?.toLongOrNull() }
 
     override suspend fun refreshJobs() {
-        val page = api.listJobs()
+        // Up to 3 pages (60 jobs, ~15 KB gzipped); the rest arrive through sync/changes.
+        val items = collectPages(3) { c -> api.listJobs(c).let { it.items to it.nextCursor } }
         db.withTransaction {
-            for (dto in page.items) db.jobs().upsert(dto.toEntity(db.jobs().get(dto.id)))
+            for (dto in items) db.jobs().upsert(dto.toEntity(db.jobs().get(dto.id)))
             db.meta().put(com.werk.core.database.SyncMeta(RoomSyncStore.KEY_LAST_SYNCED, clock().toString()))
         }
         scheduler.syncNow()
