@@ -44,7 +44,7 @@ struct AgreementDetailView: View {
     private func form(_ a: Agreement) -> some View {
         Form {
             Section("Terms") {
-                Text(a.jobTitle).font(.headline)
+                Text(a.jobTitle).font(.headline.width(.expanded))
                 LabeledContent("Pay") { PayText(pesewas: a.payPesewas, unit: a.payUnit) }
                 LabeledContent("When", value: a.startsAt.jobTime)
                 if let place = a.locationText { LabeledContent("Where", value: place) }
@@ -76,7 +76,7 @@ struct AgreementDetailView: View {
                 step("Poster marked as paid", done: a.posterMarkedPaidAt)
                 step("Worker confirmed payment received", done: a.workerConfirmedPaidAt)
                 if a.hasOpenReport {
-                    StatusLabel(text: "On hold · a report is open", systemImage: "exclamationmark.bubble.fill", tint: .orange)
+                    StatusLabel(text: "On hold · a report is open", systemImage: "exclamationmark.bubble.fill", tint: .werkPending)
                 }
             }
 
@@ -85,7 +85,7 @@ struct AgreementDetailView: View {
             if !pendingOps.isEmpty {
                 Section {
                     ForEach(pendingOps) { op in
-                        StatusLabel(text: "\(label(for: op)) · waiting to send", systemImage: "clock.arrow.circlepath", tint: .orange)
+                        StatusLabel(text: "\(label(for: op)) · waiting to send", systemImage: "clock.arrow.circlepath", tint: .werkPending)
                     }
                 } footer: {
                     Text(SyncCopy.pending)
@@ -101,6 +101,7 @@ struct AgreementDetailView: View {
                 Section { Text(saveError).foregroundStyle(.red) }
             }
         }
+        .werkBackground()
         .sheet(isPresented: $reporting) { ReportSheet(agreement: a) }
     }
 
@@ -204,6 +205,7 @@ struct ReportSheet: View {
                 }
                 if let saveError { Section { Text(saveError).foregroundStyle(.red) } }
             }
+            .werkBackground()
             .navigationTitle("Report a Problem")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

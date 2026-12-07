@@ -224,6 +224,16 @@ Regenerate with `cd ios && xcodegen` after adding or moving files.
   overridden per run by the `WERK_API_BASE_URL` environment variable
   (`SIMCTL_CHILD_WERK_API_BASE_URL=… xcrun simctl launch …`).
 
+### Look and feel (from `docs/themes.png`)
+Dark-first, "simple · modern · bold": ink background `#060708`, charcoal
+surfaces, white type, one copper accent `#D5854D` (also the asset-catalog
+`AccentColor`). Large titles in SF Pro Expanded heavy, through
+`UIFontMetrics`, so they still follow Dynamic Type. Copper text on ink is about
+7:1 contrast; white on copper is only 2.9:1, so copper buttons carry ink text.
+The W mark is the app icon and the sign-in hero; "WERK" and "WORK · EARN ·
+GROW" are real text, never pixels (accessibility-check skill). Tokens live in
+`ios/Werk/Core/DesignSystem/Theme.swift`.
+
 ### Mandatory test 3 (offline apply), client half
 - Unit: `SyncEngineTests` covers offline → reconnect (one local row, the same op id
   in both pushes), a lost response retried with the same key, 5xx keeping ops, an

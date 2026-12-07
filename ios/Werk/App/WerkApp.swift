@@ -6,10 +6,16 @@ struct WerkApp: App {
     @State private var app = AppModel.live()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        WerkTheme.applyNavigationBarAppearance()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(app)
+                .tint(.werkCopper)
+                .preferredColorScheme(.dark)
                 .task { app.start() }
         }
         .modelContainer(app.container)

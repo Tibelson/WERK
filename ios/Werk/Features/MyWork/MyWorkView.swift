@@ -38,6 +38,7 @@ struct MyWorkView: View {
                 case .completed: agreementRows(agreements.filter(\.isComplete))
                 }
             }
+            .werkBackground()
             .overlay { emptyState }
             .navigationTitle("My Work")
             .navigationBarTitleDisplayMode(.large)
@@ -81,7 +82,7 @@ struct MyWorkView: View {
                     } label: {
                         Label("Report", systemImage: "exclamationmark.bubble")
                     }
-                    .tint(.orange)
+                    .tint(.werkCharcoal)
                 }
         }
     }
@@ -109,10 +110,12 @@ struct AgreementRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(agreement.jobTitle).font(.headline)
-            PayText(pesewas: agreement.payPesewas, unit: agreement.payUnit).font(.subheadline)
+            PayText(pesewas: agreement.payPesewas, unit: agreement.payUnit)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.werkCopper)
             Text(agreement.startsAt.jobTime).font(.subheadline).foregroundStyle(.secondary)
             if agreement.hasOpenReport {
-                StatusLabel(text: "On hold · report open", systemImage: "exclamationmark.bubble.fill", tint: .orange)
+                StatusLabel(text: "On hold · report open", systemImage: "exclamationmark.bubble.fill", tint: .werkPending)
             }
         }
         .padding(.vertical, 4)

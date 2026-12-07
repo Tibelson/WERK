@@ -74,6 +74,13 @@ struct SignInView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if model.step == .phone {
+                    Section {
+                        BrandLockup()
+                            .padding(.vertical, 24)
+                    }
+                    .listRowBackground(Color.clear)
+                }
                 switch model.step {
                 case .phone: phoneStep
                 case .code: codeStep
@@ -85,7 +92,8 @@ struct SignInView: View {
                     }
                 }
             }
-            .navigationTitle(model.step == .phone ? "Welcome to WERK" : "Enter code")
+            .werkBackground()
+            .navigationTitle(model.step == .phone ? "" : "Enter code")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if model.step == .code {
@@ -113,13 +121,8 @@ struct SignInView: View {
         } footer: {
             Text("We'll text you a 6-digit code. Short jobs near you, paid the way you agree.")
         }
-        Section {
-            Button {
-                Task { await model.requestCode(using: app) }
-            } label: {
-                working("Send code")
-            }
-            .disabled(model.phone == nil || model.isWorking)
+        primary("Send code", enabled: model.phone != nil) {
+            await model.requestCode(using: app)
         }
     }
 
@@ -133,11 +136,11 @@ struct SignInView: View {
                         Text("No SMS is sent here. Your code is \(devCode).")
                     }
                 } icon: {
-                    Image(systemName: "hammer.fill")
+                    Image(systemName: "hammer.fill").foregroundStyle(Color.werkCopper)
                 }
                 Button("Use this code") { model.code = devCode }
             }
-            .listRowBackground(Color.yellow.opacity(0.25))
+            .listRowBackground(Color.werkCopper.opacity(0.16))
         }
         #endif
         Section {
@@ -152,23 +155,33 @@ struct SignInView: View {
                 Text("Sent to \(PhoneMask.mask(phone)).")
             }
         }
+        primary("Sign in", enabled: model.codeIsComplete) {
+            await model.verify(using: app)
+        }
         Section {
-            Button {
-                Task { await model.verify(using: app) }
-            } label: {
-                working("Sign in")
-            }
-            .disabled(!model.codeIsComplete || model.isWorking)
             Button("Send a new code") { Task { await model.requestCode(using: app) } }
                 .disabled(model.isWorking)
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
+        .listRowBackground(Color.clear)
     }
 
-    private func working(_ title: String) -> some View {
-        HStack {
-            Text(title).frame(maxWidth: .infinity, alignment: .leading)
-            if model.isWorking { ProgressView() }
+    /// The step's one primary action: a copper capsule outside the grouped rows.
+    private func primary(_ title: String, enabled: Bool, action: @escaping () async -> Void) -> some View {
+        Section {
+            Button {
+                focused = false
+                Task { await action() }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(title)
+                    if model.isWorking { ProgressView().tint(Color.werkInk) }
+                }
+            }
+            .buttonStyle(.werkPrimary)
+            .disabled(!enabled || model.isWorking)
         }
-        .frame(minHeight: 44)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 }

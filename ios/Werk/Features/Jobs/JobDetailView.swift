@@ -34,9 +34,10 @@ struct JobDetailView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(job.title).font(.title2.bold())
+                    Text(job.title).font(.title2.weight(.heavy).width(.expanded))
                     PayText(pesewas: job.payPesewas, unit: job.payUnit)
                         .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.werkCopper)
                     if job.posterVerified { VerifiedBadge() }
                 }
                 .padding(.vertical, 4)
@@ -66,6 +67,7 @@ struct JobDetailView: View {
                 }
             }
         }
+        .werkBackground()
         .safeAreaInset(edge: .bottom) { applyBar(job) }
     }
 
@@ -88,10 +90,9 @@ struct JobDetailView: View {
                 Button {
                     apply(job)
                 } label: {
-                    Text("Apply").frame(maxWidth: .infinity, minHeight: 44)
+                    Text("Apply")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.werkPrimary)
                 .disabled(job.status != "open" || job.slotsRemaining == 0)
             }
         }

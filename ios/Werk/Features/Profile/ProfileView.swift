@@ -16,14 +16,15 @@ struct ProfileView: View {
                     }
                 }
                 Section {
-                    LabeledContent("Network") {
-                        if app.isConnected && !app.isServerUnreachable {
-                            StatusLabel(text: "Online", systemImage: "wifi")
-                        } else {
-                            StatusLabel(text: app.isConnected ? "Can't reach WERK" : "Offline",
-                                        systemImage: "wifi.slash", tint: .orange)
-                        }
+                    let online = app.isConnected && !app.isServerUnreachable
+                    HStack {
+                        Text("Network")
+                        Spacer()
+                        StatusLabel(text: online ? "Online" : (app.isConnected ? "Can't reach WERK" : "Offline"),
+                                    systemImage: online ? "wifi" : "wifi.slash",
+                                    tint: online ? .secondary : .werkPending)
                     }
+                    .accessibilityElement(children: .combine)
                     LabeledContent("Last updated",
                                    value: app.lastSyncedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
                     LabeledContent("Waiting to send", value: "\(outbox.count)")
@@ -62,6 +63,7 @@ struct ProfileView: View {
                     }
                 }
             }
+            .werkBackground()
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.large)
         }

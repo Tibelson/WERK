@@ -27,6 +27,7 @@ struct JobsView: View {
                     NavigationLink(value: job.id) { JobRow(job: job) }
                 }
             }
+            .werkBackground()
             .overlay { emptyState }
             .navigationTitle("Jobs")
             .navigationBarTitleDisplayMode(.large)
@@ -66,6 +67,7 @@ struct JobRow: View {
             Text(job.title).font(.headline)
             PayText(pesewas: job.payPesewas, unit: job.payUnit)
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.werkCopper)
             Text("\(job.area) · \(job.startsAt.jobTime)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

@@ -83,14 +83,14 @@ extension JobApplication {
     /// What the worker sees for this application: always icon + words.
     var displayStatus: (text: String, icon: String, tint: Color) {
         switch syncState {
-        case .pending: return ("Waiting to send", "clock.arrow.circlepath", .orange)
+        case .pending: return ("Waiting to send", "clock.arrow.circlepath", .werkPending)
         case .failed: return ("Not sent: \(SyncCopy.reason(failureReason))", "exclamationmark.triangle.fill", .red)
         case .synced:
             switch status {
             case "accepted": return ("Accepted", "checkmark.circle.fill", .green)
             case "rejected": return ("Not selected", "xmark.circle", .secondary)
             case "withdrawn": return ("Withdrawn", "arrow.uturn.backward.circle", .secondary)
-            default: return ("Applied · waiting for the poster", "paperplane", .blue)
+            default: return ("Applied · waiting for the poster", "paperplane", .werkCopper)
             }
         }
     }
