@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct WerkApp: App {
+    @UIApplicationDelegateAdaptor(WerkAppDelegate.self) private var delegate
     @State private var app = AppModel.live()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -48,14 +49,34 @@ struct RootView: View {
         if app.session == nil {
             SignInView()
         } else {
-            TabView {
+            MainTabs(isPoster: app.isPoster)
+        }
+    }
+}
+
+/// apple.md §4. Workers: Jobs · My Work · Alerts · Profile. Posters: My Jobs
+/// · Alerts · Profile (their hires live under each job). Agent mode is
+/// Android-only by design.
+struct MainTabs: View {
+    let isPoster: Bool
+    @Query(filter: #Predicate<AlertItem> { !$0.isRead }) private var unread: [AlertItem]
+
+    var body: some View {
+        TabView {
+            if isPoster {
+                MyJobsView()
+                    .tabItem { Label("My Jobs", systemImage: "briefcase") }
+            } else {
                 JobsView()
                     .tabItem { Label("Jobs", systemImage: "briefcase") }
                 MyWorkView()
                     .tabItem { Label("My Work", systemImage: "checklist") }
-                ProfileView()
-                    .tabItem { Label("Profile", systemImage: "person.crop.circle") }
             }
+            AlertsView()
+                .tabItem { Label("Alerts", systemImage: "bell") }
+                .badge(unread.count)
+            ProfileView()
+                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
     }
 }
