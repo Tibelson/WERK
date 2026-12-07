@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { asApiError, messageForError, type Verification } from '@/lib/api/client';
 import type { Page } from '@/components/LoadMore';
 import { authedApi } from '@/lib/api/server';
@@ -50,7 +49,10 @@ export async function decideVerification(
     };
   }
 
-  revalidatePath('/admin/verifications');
+  // No revalidatePath: the row updates from the server's answer and stays in
+  // place showing the outcome. Re-rendering the queue would drop the decided
+  // row (and its confirmation) the moment it leaves this tab. The page is
+  // dynamic, so the next visit shows the fresh queue.
   return {
     ok: decision === 'approve' ? 'Approved. The worker is now verified.' : 'Rejected.',
     item: data,

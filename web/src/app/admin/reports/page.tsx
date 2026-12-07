@@ -50,17 +50,19 @@ export default async function ReportsQueuePage({
             `Could not load reports (${response?.status ?? 'no response'}).`,
           )}
         />
-      ) : data.items.length === 0 ? (
-        <EmptyState
-          title={status === 'open' ? 'No open reports' : 'No resolved reports'}
-          body={status === 'open' ? 'Nothing needs attention right now.' : undefined}
-        />
       ) : (
+        // Always mounted, even when empty: see the ID queue page.
         <ReportList
           key={status}
           status={status}
           initialItems={data.items}
           nextCursor={data.next_cursor}
+          empty={
+            <EmptyState
+              title={status === 'open' ? 'No open reports' : 'No resolved reports'}
+              body={status === 'open' ? 'Nothing needs attention right now.' : undefined}
+            />
+          }
         />
       )}
     </>

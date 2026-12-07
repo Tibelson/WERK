@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { asApiError, messageForError, type Report } from '@/lib/api/client';
 import type { Page } from '@/components/LoadMore';
 import { authedApi } from '@/lib/api/server';
@@ -36,7 +35,10 @@ export async function resolveReport(
     return { error: messageForError(apiError?.code, `Could not resolve (${response?.status}).`) };
   }
 
-  revalidatePath('/admin/reports');
+  // No revalidatePath: the row updates from the server's answer and stays in
+  // place showing the outcome. Re-rendering the queue would drop the decided
+  // row (and its confirmation) the moment it leaves this tab. The page is
+  // dynamic, so the next visit shows the fresh queue.
   return { ok: 'Resolved. Completion is unblocked for this agreement.', report: data };
 }
 

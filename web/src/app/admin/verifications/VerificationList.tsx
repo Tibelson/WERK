@@ -9,10 +9,12 @@ export function VerificationList({
   status,
   initialItems,
   nextCursor,
+  empty,
 }: {
   status: 'pending' | 'approved' | 'rejected';
   initialItems: Verification[];
   nextCursor?: string | null;
+  empty: React.ReactNode;
 }) {
   const list = usePagedList(
     initialItems,
@@ -20,6 +22,7 @@ export function VerificationList({
     (c) => loadVerifications(status, c),
     (v) => v.id,
   );
+  if (list.items.length === 0) return empty;
   return (
     <>
       <ul className="border-t border-gray-200">
