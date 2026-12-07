@@ -52,6 +52,10 @@ tags:
     description: Offline batch sync and change pull.
   - name: admin
     description: Staff-only verification and dispute queues.
+  - name: agent
+    description: Assisted registration by field agents (Android agent mode).
+  - name: ussd
+    description: Aggregator callback for feature phones. Not called by WERK clients.
 
 security:
   - bearerAuth: []
@@ -652,6 +656,89 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Edit my profile
+      description: |
+        Every field is optional; only the fields sent change. `categories` and
+        `bio` apply to workers and are ignored for other roles. Phone and role
+        cannot be changed here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeUpdate' }
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/me/devices:
+    put:
+      tags: [me]
+      operationId: registerDevice
+      summary: Register this device for push notifications
+      description: |
+        Upserts by token: calling it again with the same token (on every app
+        start, or when FCM/APNs rotates it) is safe. A token belongs to one user
+        at a time — registering it moves it to the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceToken' }
+      responses:
+        '204': { description: Registered. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [me]
+      operationId: unregisterDevice
+      summary: Stop push to this device (on sign-out)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 4096 }
+      responses:
+        '204': { description: 'Removed, or was not registered.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/agent/workers:
+    get:
+      tags: [agent]
+      operationId: listMyRegisteredWorkers
+      summary: Workers this agent registered
+      description: |
+        Agent only. Registration itself happens offline through the
+        `REGISTER_WORKER` sync op. Phones are masked: an agent registers people,
+        it does not get a contact list.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of registered workers, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/RegisteredWorker' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /v1/me/applications:
     get:
@@ -706,6 +793,58 @@ paths:
                     items: { $ref: '#/components/schemas/Agreement' }
                   next_cursor: { $ref: '#/components/schemas/NextCursor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ──────────────────────────── ussd ────────────────────────────
+  /v1/ussd/callback:
+    post:
+      tags: [ussd]
+      operationId: ussdCallback
+      summary: Africa's Talking USSD session callback
+      description: |
+        Called by the aggregator on every key press, not by WERK clients.
+        `text` is the whole session so far, `*`-joined (`1*2*J4821`). The reply
+        is plain text: `CON …` keeps the session open, `END …` closes it. Every
+        screen is at most 160 characters with numbered options
+        (`rules/ussd.md`), and every flow is at most 5 screens.
+
+        No bearer token: the caller is the aggregator. The request must carry
+        `?key=` equal to the server's `USSD_CALLBACK_KEY`, otherwise `END` with
+        a generic message and nothing is processed. The user is identified by
+        `phoneNumber`; a number with no account is created as a worker with
+        `created_via=ussd` on first apply, never on a menu view.
+      security: []
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [sessionId, phoneNumber, text]
+              properties:
+                sessionId: { type: string }
+                serviceCode: { type: string, examples: ['*384*123#'] }
+                phoneNumber: { type: string, examples: ['+233241234567'] }
+                networkCode: { type: string }
+                text: { type: string, examples: ['1*2'] }
+      responses:
+        '200':
+          description: The next screen.
+          content:
+            text/plain:
+              schema:
+                type: string
+                maxLength: 164
+                examples: ["CON WERK\n1. Find jobs near me\n2. Apply with job code\n3. My jobs\n4. Report a problem"]
+        '400':
+          description: Malformed callback. Aggregators get a plain `END` reply.
+          content:
+            text/plain:
+              schema: { type: string }
 
   # ──────────────────────────── sync ────────────────────────────
   /v1/sync:
@@ -1145,6 +1284,7 @@ components:
         - REPORT_OPEN
         - IMAGE_TOO_LARGE
         - CONSENT_REQUIRED
+        - PHONE_TAKEN
 
     Error:
       type: object
@@ -1194,6 +1334,53 @@ components:
           items: { $ref: '#/components/schemas/Category' }
         rating_avg: { type: [number, 'null'], minimum: 1, maximum: 5 }
         jobs_completed: { type: integer, minimum: 0 }
+        bio: { type: [string, 'null'], maxLength: 280 }
+
+    MeUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        area: { type: string, minLength: 1, maxLength: 80 }
+        lang: { type: string, enum: [en] }
+        categories:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Category' }
+        bio: { type: [string, 'null'], maxLength: 280 }
+
+    DeviceToken:
+      type: object
+      required: [platform, token]
+      properties:
+        platform: { type: string, enum: [android, ios] }
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: FCM registration token or APNs device token (hex).
+
+    RegisteredWorker:
+      type: object
+      required: [id, name, phone_masked, area, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone_masked: { type: string, examples: ['+23324****567'] }
+        area: { type: string }
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/Category' }
+        status:
+          type: string
+          enum: [pending_confirmation, active]
+          description: |
+            `pending_confirmation` until the worker proves the phone is theirs
+            by signing in with an OTP or confirming over USSD
+            (architecture.md §8.2). A pending worker cannot apply.
+        created_at: { type: string, format: date-time }
 
     # ── jobs ──
     JobCompact:
@@ -1447,7 +1634,11 @@ components:
             - `PAID`: `{ agreement_id, declaration: marked_paid|confirmed_received|not_received }`
             - `REPORT`: `{ agreement_id, type: no_show|not_paid|unsafe|other, details? }` — the op `id` becomes the report id
             - `RATE`: `{ agreement_id, stars: 1-5, comment? }`
-            - `REGISTER_WORKER`: not available yet; rejected with `NOT_ALLOWED`
+            - `REGISTER_WORKER`: `{ phone, name, area, categories: Category[] (1-5), consent: true }` —
+              agent only (`NOT_ALLOWED` otherwise); `consent` must be `true` (`CONSENT_REQUIRED`);
+              a number that already has an account is rejected with `PHONE_TAKEN`. The op `id`
+              becomes the user id. Entity: `RegisteredWorker` with `status: pending_confirmation`;
+              the worker gets an SMS asking them to confirm (architecture.md §8.2).
           additionalProperties: true
 
     SyncResult:

@@ -66,6 +66,7 @@ flowchart LR
 ```
 users            id, phone (unique), name, role[worker|poster|agent|admin],
                  verification_tier, area, lang, created_via[app|web|ussd|agent], created_at
+                 agent_id (who registered them), confirmed_at (NULL = agent-registered, not yet confirmed)
 worker_profiles  user_id, categories[], bio, rating_avg, jobs_completed
 poster_profiles  user_id, type[business|individual], business_name, verified_business
 verifications    id, user_id, id_type[ghana_card|voter|passport], id_number_hash,
@@ -85,6 +86,7 @@ reports          id (client UUID), agreement_id, reporter_id, type[no_show|not_p
                  details, status[open|resolved], resolution, created_at
 ratings          agreement_id, rater_id, ratee_id, stars, comment
 sync_ops         idempotency_key (PK), user_id, op_type, result, created_at
+device_tokens    token (PK), user_id, platform[android|ios]   -- push; owned by notifications
 ```
 
 Store money as **integer pesewas** to avoid floating-point errors.
@@ -124,6 +126,11 @@ POST /v1/applications/:id/accept    (poster) Idempotency-Key — transactional s
 POST /v1/applications/:id/reject
 POST /v1/applications/:id/withdraw  (worker, before acceptance)
 GET  /v1/me
+PATCH /v1/me                       {name?, area?, lang?, categories?, bio?}
+PUT  /v1/me/devices                {platform, token}  push registration (upsert)
+DELETE /v1/me/devices              {token}            on sign-out
+GET  /v1/agent/workers             (agent) workers I registered, phones masked
+POST /v1/ussd/callback?key=        Africa's Talking callback (form-encoded → "CON …"/"END …")
 GET  /v1/me/applications
 GET  /v1/me/agreements
 GET  /v1/agreements/:id
