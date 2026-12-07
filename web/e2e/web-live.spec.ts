@@ -1,5 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, APP, call, phone, promoteToAdmin, signUp, stackIsUp } from './live-helpers';
+import {
+  APP,
+  API,
+  call,
+  makeJpeg,
+  phone,
+  promoteToAdmin,
+  signUp,
+  stackIsUp,
+  submitId,
+} from './live-helpers';
 
 /**
  * Poster profile and real server-side pagination, against the real backend.
@@ -62,12 +72,10 @@ test('admin pages through more than 20 approved IDs with Load more', async ({ pa
     } while (cursor);
     return n;
   };
+  const jpeg = await makeJpeg(page);
   for (let have = await countApproved(); have < 22; have++) {
     const w = await signUp(phone('024'), 'worker');
-    const v = await call<{ id: string }>('POST', '/v1/verifications', {
-      token: w.token,
-      body: { id_type: 'voter', id_number: 'E2E-0000', consent: true },
-    });
+    const v = await submitId(w.token, jpeg, 'voter');
     await call('POST', `/v1/admin/verifications/${v.id}/decision`, {
       token: admin.token,
       body: { decision: 'approve' },
@@ -87,4 +95,44 @@ test('admin pages through more than 20 approved IDs with Load more', async ({ pa
   if (total <= 40) {
     await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
   }
+});
+
+test('admin opens a submitted ID photo through the short-lived signed URL', async ({ page }) => {
+  const adminLocal = phone('054');
+  const admin = await signUp(adminLocal, 'poster');
+  expect(promoteToAdmin(adminLocal)).toContain('admin');
+  const worker = await signUp(phone('024'), 'worker');
+
+  const verification = await submitId(worker.token, await makeJpeg(page));
+  expect(verification.has_image).toBe(true);
+
+  await useSession(page, admin.token);
+  await page.goto(`${APP}/admin/verifications`);
+  await page.waitForLoadState('networkidle');
+
+  const row = page.getByRole('listitem').filter({ hasText: worker.id.slice(0, 8) });
+  // If more than a page is pending, the new submission may be further down.
+  while (!(await row.isVisible())) {
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await page.waitForLoadState('networkidle');
+  }
+  await expect(row.locator('img')).toHaveCount(0); // nothing loads until asked
+
+  const imageResponse = page.waitForResponse((r) => r.url().includes('/v1/files/'));
+  await row.getByRole('button', { name: 'View ID photo' }).click();
+  const img = row.getByRole('img', { name: /submitted ghana card for review/i });
+  await expect(img).toBeVisible();
+  const served = await imageResponse;
+  expect(served.status()).toBe(200);
+  expect(served.headers()['cache-control']).toContain('no-store');
+  // The bytes decoded as an image, not a broken-image icon.
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0);
+
+  // Leave the shared queue as we found it.
+  await call('POST', `/v1/admin/verifications/${verification.id}/decision`, {
+    token: admin.token,
+    body: { decision: 'reject', reason: 'Test submission from web e2e' },
+  });
 });

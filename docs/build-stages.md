@@ -215,7 +215,7 @@ npm run api:proxy            # prism PROXY on 4020 (validates the backend)
 | Poster profile `/profile`: phone, tier, rating, jobs done; edit name and area via `PATCH /v1/me` (only changed fields sent) | ✅ |
 | Rate the worker on the agreement page once both sides confirmed (`can_rate`); radio-button stars, idempotency key minted once per page render | ✅ |
 | "Load more" on jobs, applicants and both admin queues, by `next_cursor`; rows de-duplicated, stops if a page adds nothing, count announced to screen readers | ✅ |
-| Admin ID queue: Pending / Approved / Rejected tabs, approve, reject with a reason the person sees, ID photo only on click through the signed-URL endpoint | ✅ web; ⬜ backend image route missing (`docs/requests.md`) |
+| Admin ID queue: Pending / Approved / Rejected tabs, approve, reject with a reason the person sees, ID photo only on click through the signed-URL endpoint | ✅ (image route from Stage 3 `d0fc992`) |
 | Admin report queue: Open / Resolved tabs, resolve with a written decision | ✅ |
 | Admins land on `/admin/verifications` after sign-in (from `user.role` in the verify response; the server still checks the role on every admin call) | ✅ |
 
@@ -228,7 +228,9 @@ through the UI, approves the ID (worker's tier becomes `id_verified`, an
 `e2e/web-live.spec.ts` covers the rest against a backend with `PATCH /v1/me`
 and real pagination (verified at Stage 3 commit `11b7b3c`): a poster's profile
 edit persists, and the Approved tab shows 20 server-rendered rows and the next
-20 on "Load more".
+20 on "Load more". Against `d0fc992` it also opens a submitted ID photo: nothing loads
+until the click, the signed link answers 200 with `Cache-Control: no-store`, and
+the image decodes. 8/8 live tests pass on desktop and phone.
 
 ```bash
 npm run be:dev                                                     # backend on :3001
@@ -242,7 +244,7 @@ Found on the way:
 | After the last decision, the refreshed queue replaced the row with "Nothing waiting" and the admin never saw the confirmation | The list stays mounted and owns its empty state; decided rows keep their outcome until the next visit |
 | Under `next dev`, pages opened as `127.0.0.1` never hydrate (dev assets are refused to that origin), so every form posted natively | Live tests use `localhost` |
 | The phone project's job-list check looked for a table row, which is hidden on a phone | It takes whichever of row or card is visible |
-| `GET /v1/admin/verifications/{id}/image` is in the contract but not in the backend, and `POST /v1/verifications` takes `image_key` instead of the multipart upload | Recorded in `docs/requests.md`; the photo button is covered against the mock |
+| `GET /v1/admin/verifications/{id}/image` was in the contract but not in the backend, and `POST /v1/verifications` took `image_key` instead of the multipart upload | Requested in `docs/requests.md`; built at Stage 3 `d0fc992`; the live specs now submit a real JPEG as multipart |
 
 ## Stage 5 — Android 🟡 worker journey done
 

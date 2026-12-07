@@ -8,6 +8,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 
 export const APP = process.env.LIVE_APP_URL ?? 'http://localhost:3000';
 export const API = process.env.LIVE_API_URL ?? 'http://127.0.0.1:3001';
@@ -81,4 +82,35 @@ export async function signUp(local: string, role: 'worker' | 'poster') {
 /** Make a user an admin, as an operator would: the API never grants it. */
 export function promoteToAdmin(local: string) {
   return sql(`UPDATE users SET role = 'admin' WHERE phone = '${toE164(local)}' RETURNING role`);
+}
+
+/** A small real JPEG, made from the page, so the specs need no fixture file. */
+export async function makeJpeg(page: Page): Promise<Buffer> {
+  if (page.url() === 'about:blank') await page.goto(`${APP}/signin`);
+  return page.screenshot({
+    type: 'jpeg',
+    quality: 40,
+    clip: { x: 0, y: 0, width: 120, height: 80 },
+  });
+}
+
+/** Submit an ID as a worker, multipart with a JPEG, as the apps send it. */
+export async function submitId(
+  token: string,
+  jpeg: Buffer,
+  idType: 'ghana_card' | 'voter' | 'passport' = 'ghana_card',
+): Promise<{ id: string; status: string; has_image: boolean }> {
+  const form = new FormData();
+  form.set('id_type', idType);
+  form.set('id_number', 'GHA-000000000-0');
+  form.set('consent', 'true');
+  form.set('image', new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' }), 'id.jpg');
+  const res = await fetch(`${API}/v1/verifications`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const text = await res.text();
+  if (res.status !== 202) throw new Error(`POST /v1/verifications → ${res.status} ${text}`);
+  return JSON.parse(text);
 }

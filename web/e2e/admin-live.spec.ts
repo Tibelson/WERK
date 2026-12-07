@@ -14,7 +14,18 @@ import { test, expect } from '@playwright/test';
  *   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3001 npx next dev -p 3000   # web
  * Override with LIVE_APP_URL / LIVE_API_URL (see live-helpers.ts).
  */
-import { API, APP, call, phone, promoteToAdmin, signUp, sql, stackIsUp } from './live-helpers';
+import {
+  API,
+  APP,
+  call,
+  phone,
+  promoteToAdmin,
+  signUp,
+  sql,
+  stackIsUp,
+  makeJpeg,
+  submitId,
+} from './live-helpers';
 
 test('admin approves an ID and resolves a report against the real backend', async ({ page }) => {
   test.skip(!(await stackIsUp()), `needs the backend on ${API} and the web app on ${APP}`);
@@ -27,10 +38,7 @@ test('admin approves an ID and resolves a report against the real backend', asyn
   const worker = await signUp(phone('024'), 'worker');
   const poster = await signUp(phone('020'), 'poster');
 
-  const verification = await call<{ id: string; status: string }>('POST', '/v1/verifications', {
-    token: worker.token,
-    body: { id_type: 'ghana_card', id_number: 'GHA-000000000-0', consent: true },
-  });
+  const verification = await submitId(worker.token, await makeJpeg(page));
   expect(verification.status).toBe('pending');
 
   const job = await call<{ id: string }>('POST', '/v1/jobs', {
@@ -84,9 +92,7 @@ test('admin approves an ID and resolves a report against the real backend', asyn
   // ── ID decision ──
   const vRow = page.getByRole('listitem').filter({ hasText: worker.id.slice(0, 8) });
   await expect(vRow).toBeVisible();
-  // The backend stores no image for a JSON submission, so the row says so
-  // rather than offering a button that cannot work.
-  await expect(vRow.getByText('No photo')).toBeVisible();
+  await expect(vRow.getByRole('button', { name: 'View ID photo' })).toBeVisible();
   await vRow.getByRole('button', { name: 'Approve' }).click();
   await expect(vRow.getByRole('status')).toHaveText(/approved/i);
   await expect(vRow.getByText('Approved', { exact: true }).first()).toBeVisible();
