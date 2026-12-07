@@ -240,7 +240,7 @@ Notes
   WorkManager, Navigation-Compose, material-icons-core, desugar_jdk_libs (`java.time` on API 24).
   No Hilt (manual DI in `AppContainer`), no Coil (no images yet).
 
-## Stage 6 — iOS 🟡 worker journey done
+## Stage 6 — iOS ✅ MVP scope (worker + poster)
 
 SwiftUI + SwiftData + `@Observable`, iOS 17 minimum, Swift 6 language mode with
 complete concurrency checking. Simulator only (no paid Apple Developer account).
@@ -250,8 +250,11 @@ Regenerate with `cd ios && xcodegen` after adding or moving files.
 
 | Check | Result |
 |---|---|
-| `xcodebuild test` on iPhone 17 (iOS 26.3) | **15 passing** (Swift Testing, 2 suites) |
+| `xcodebuild test` on iPhone 17 (iOS 26.3) | **62 passing** (Swift Testing, 12 suites) |
 | Live run against the backend with the sync channel | sign-in → browse → offline apply → reconnect: **one** server application (`channel: ios`, id = op UUID, one `sync_ops` row) → poster accepts → agreement pulled → Confirm Job Done synced |
+| Live poster run (real backend :3001) | new number signs in as "Get help" → posts a job (GHS 95.50 / shift) → a worker applies → "1 applicant waiting" + New applicant alert → swipe Accept (one `ACCEPT` row in `sync_ops` under the app's key, one agreement) → Confirm Job Done → Rate the Worker (4★, `RATE` op) → Mark as paid; job shows Filled |
+| Live worker run (real backend :3001) | Filter sheet (Adum, from GHS 60) narrows the list; Alerts shows You got the job / Poster confirmed / Marked as paid and opens the agreement; Rate the Poster (5★) |
+| Against prism (current contract, :4011) | `PATCH /v1/me` (edit name + categories) and multipart `POST /v1/verifications` both pass prism's request validation; a 6016×6016, 7 MB photo leaves the phone as a 142 KB JPEG; tier shows "ID under review" |
 
 ### What is built (`ios/Werk/`)
 - **Sign-in**: phone → OTP (`/v1/auth/otp/request` + `/verify`), `.oneTimeCode`
@@ -273,6 +276,53 @@ Regenerate with `cd ios && xcodegen` after adding or moving files.
   (iOS does not promise background time). Screens show "Waiting to send" until
   the server answers, and the reason when it rejects (`JOB_FILLED` → "This job was
   filled before your application reached us.").
+- **Roles**: sign-in asks "Find work / Get help" (sent as `role` on verify; only
+  a new number takes it). Workers get Jobs · My Work · Alerts · Profile;
+  posters get My Jobs · Alerts · Profile (hires live under each job).
+- **Profile** (`Features/Profile/`): name, masked phone, tier badge (Phone
+  verified / ID under review / Verified, icon + words), area, kinds of work,
+  bio, jobs completed, rating — from `GET /v1/me`, stored as a `UserProfile`
+  row so it shows offline. **Edit** sheet sends only changed fields to
+  `PATCH /v1/me` (`ProfileEditModel`; clearing the bio sends `null`;
+  categories capped at 5; workers only for categories/bio). Online only.
+- **ID verification** (`VerificationView`): consent first (what it's for, who
+  sees the photo, hashed number, deletable), then type + number + photo
+  (PhotosPicker; the camera when the device has one). `ImageCompressor`
+  shrinks to ≤ 1280 px and lowers quality until ≤ 150 KB; re-encoding also
+  drops EXIF/GPS. Multipart built by hand (`Multipart`). The ID number is
+  never stored on the phone and is cleared after sending.
+- **Ratings**: once both confirmed and `can_rate`, the agreement offers Rate
+  the Worker/Poster → 1–5 stars (44 pt each, VoiceOver adjustable) + comment
+  ≤ 500 → `RATE` sync op, so it works offline. `myRatingStars` is kept on the
+  phone (the server's `can_rate` doesn't drop after rating, see requests.md);
+  `ALREADY_RATED` counts as rated, any other refusal frees the button.
+- **Alerts tab**: derived in `SyncEngine` from what the pull brings, no new
+  endpoint. Worker: accepted, not selected, the poster confirmed, marked
+  paid. Poster: new applicant, the worker confirmed, payment received.
+  Deterministic ids (`accepted:<application>`), so re-pulling adds nothing.
+  Unread badge on the tab; opening the target marks it read; Mark All Read.
+- **Poster side**: My Jobs (jobs from `GET /v1/jobs`, which returns a poster's
+  own, marked `posterId`; "N applicants waiting"), toolbar **+** → Post a Job
+  (Form: What · Where · When & Pay · Workers · Review). The form edits a
+  `JobDraft` row saved on every change; Post needs a connection (the contract
+  has no offline op for it) and an offline failure says the draft is kept.
+  Job detail lists applicants from `GET /v1/jobs/{id}/applications` (cached
+  as `Applicant` rows; name, tier, rating, jobs done, message — never a
+  phone), swipe Accept / Decline or tap for a dialog. Accept sends an
+  `Idempotency-Key` that is reused when a lost response is retried and
+  dropped after an answer. Hired workers open the shared agreement screen
+  (confirm done, mark paid, rate, report).
+- **Filter sheet** on Jobs: category, area, minimum pay (whole cedis →
+  `min_pay_pesewas`). The same `JobsFilter` builds the query for
+  `GET /v1/jobs` (results merged into SwiftData) and filters the local list,
+  so it works offline too.
+- **Push**: `PushRegistrar` registers the APNs token with
+  `PUT /v1/me/devices` after sign-in and on launch, and `DELETE`s it before
+  sign-out (best effort; the token is forgotten either way). The token comes
+  from a `PushTokenProvider`: the app uses `APNsTokenProvider` (provisional
+  authorisation, no prompt); tests use a fake. With no paid Apple account
+  there is no `aps-environment` entitlement, so on the simulator iOS returns
+  no token and nothing is registered — the designed path, seen live.
 - API base URL: build setting `WERK_API_BASE_URL` (default `http://127.0.0.1:3001`),
   overridden per run by the `WERK_API_BASE_URL` environment variable
   (`SIMCTL_CHILD_WERK_API_BASE_URL=… xcrun simctl launch …`).
@@ -310,11 +360,23 @@ lockup with no movement, then cross-fades.
 | A refused token (another backend with a different `JWT_SECRET` took the port) signed the app out **and wiped the unsent outbox op** | A refused session now keeps local rows and the outbox; only an explicit Sign Out wipes them, or signing in as a *different* user |
 | Two `.confirmationDialog`s stacked on one `Form` never appeared on iOS 26 | Each dialog is attached to the button that opens it (iOS 26 anchors dialogs to their source) |
 | Op ids: Swift `uuidString` is uppercase, Postgres returns lowercase, so a pulled row would not match its local twin | Every id is lowercased before it is stored or sent (tested) |
+| An alert row did not navigate: the link's value was an `AnyHashable`, which matches no typed `navigationDestination`; a tap gesture added to mark it read also swallowed the tap | Concrete route types (`AgreementRoute`, `JobRoute`); read is marked when the destination appears |
+| A compact job row from `GET /v1/jobs` wiped the description sync had stored | Compact rows only update the fields they carry (tested) |
+| Sign-out dialog stopped appearing once Profile gained two sheets | Dialog attached to the Sign Out section |
+| At the largest accessibility size the alert title wrapped a few letters per line beside the "New" capsule | Rows stack vertically at accessibility sizes (`AnyLayout`) |
+
+### Waiting on the backend (in `docs/requests.md`)
+`POST /v1/verifications` must parse multipart; `GET /v1/me` should return
+`categories` and `bio`; sync-pulled jobs should carry `poster.id`; `can_rate`
+should be false after this user rated. `PATCH /v1/me` and `/v1/me/devices`
+were in the contract but not yet on main's backend, so those screens were
+checked against prism.
 
 ### Not built yet
-Posting a job and Applicants (poster side), Alerts tab, ratings, ID verification,
-filter sheet, `BGAppRefreshTask`/push-triggered refresh, Low Data Mode page size,
-USSD "No data?" row, XCUITest. Agent mode is Android-only by design (`apple.md` §4).
+`BGAppRefreshTask`/push-triggered refresh, Low Data Mode page size, USSD
+"No data?" row, Delete Account, XCUITest, a background `URLSession` for the
+ID upload, real APNs (needs a paid account). Agent mode is Android-only by
+design (`apple.md` §4).
 
 ```bash
 cd ios && xcodebuild -project Werk.xcodeproj -scheme Werk \
