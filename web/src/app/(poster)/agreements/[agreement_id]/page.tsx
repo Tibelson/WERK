@@ -6,6 +6,8 @@ import { Pay } from '@/components/Pay';
 import { Badge } from '@/components/ui/Badge';
 import { ErrorState } from '@/components/ui/States';
 import { AgreementActions } from './AgreementActions';
+import { RatingForm } from './RatingForm';
+import { newIdempotencyKey } from '@/lib/idempotency';
 
 export const dynamic = 'force-dynamic';
 
@@ -150,6 +152,28 @@ export default async function AgreementPage({
           blockedByReport={blocked}
         />
       </section>
+
+      {bothConfirmed ? (
+        <section aria-labelledby="rating-heading" className="mt-8">
+          <h2
+            id="rating-heading"
+            className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500"
+          >
+            Rate the worker
+          </h2>
+          {data.can_rate ? (
+            // One key per page render = one per rating intent; retries reuse it.
+            <RatingForm agreementId={agreement_id} idempotencyKey={newIdempotencyKey()} />
+          ) : (
+            <p className="text-sm text-gray-700">
+              <span aria-hidden="true" className="text-ok-700">
+                ✓{' '}
+              </span>
+              You have rated this worker. Thank you.
+            </p>
+          )}
+        </section>
+      ) : null}
     </>
   );
 }
