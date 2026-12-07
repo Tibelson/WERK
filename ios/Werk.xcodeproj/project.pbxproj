@@ -26,6 +26,7 @@
 		C9BE0EF56CC49CE8A859A3B4 /* JobsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76B00AFD5C1BA18197E1B707 /* JobsView.swift */; };
 		CAB5086FFA4C0D43C5040910 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5CE90E24FF089F7D0F48C2 /* Components.swift */; };
 		D91CB3F349220FDD804BBAA7 /* Money.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06611AA4C1E5361B41120623 /* Money.swift */; };
+		DB651B2E9BFBACE30C7E18C4 /* LaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2323153728E8895A49C7AB8 /* LaunchView.swift */; };
 		DF16F79928F943A5C7A67D51 /* WerkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8B91D0AF9795016F89E89E /* WerkApp.swift */; };
 		E4B2C9FEBC1AD0CC2DE8C8BC /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01652D7A4FF3735317D548 /* SignInView.swift */; };
 /* End PBXBuildFile section */
@@ -62,6 +63,7 @@
 		DBCD4C01946487CDFC5A642E /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 		DF6E99EE53912A6300218441 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		E0228D373F700B961CB2288B /* Werk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Werk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E2323153728E8895A49C7AB8 /* LaunchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchView.swift; sourceTree = "<group>"; };
 		E65358807D71D556B9AE2B70 /* WerkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WerkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE01652D7A4FF3735317D548 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		FE91C1E05657111D09C75A6C /* DTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DTOs.swift; sourceTree = "<group>"; };
@@ -102,6 +104,14 @@
 				351443444120A42D8A7A77A3 /* MyWorkView.swift */,
 			);
 			path = MyWork;
+			sourceTree = "<group>";
+		};
+		4B223F126EA25B1670BF889D /* Launch */ = {
+			isa = PBXGroup;
+			children = (
+				E2323153728E8895A49C7AB8 /* LaunchView.swift */,
+			);
+			path = Launch;
 			sourceTree = "<group>";
 		};
 		4D4A4739D18E713AE58A57F8 /* Jobs */ = {
@@ -152,6 +162,7 @@
 			isa = PBXGroup;
 			children = (
 				4D4A4739D18E713AE58A57F8 /* Jobs */,
+				4B223F126EA25B1670BF889D /* Launch */,
 				444C6BF04C79A745CEF902ED /* MyWork */,
 				2EAE5F8ADC4E66D750B271D6 /* Onboarding */,
 				53BE12D1EF17F00DBBA9EA14 /* Profile */,
@@ -314,6 +325,7 @@
 				2ACD157577DC8EDBF577935E /* DTOs.swift in Sources */,
 				6DCEBF2A846C07C7F78F87E2 /* JobDetailView.swift in Sources */,
 				C9BE0EF56CC49CE8A859A3B4 /* JobsView.swift in Sources */,
+				DB651B2E9BFBACE30C7E18C4 /* LaunchView.swift in Sources */,
 				9D859B16BBE1B4071BDB7308 /* Models.swift in Sources */,
 				D91CB3F349220FDD804BBAA7 /* Money.swift in Sources */,
 				A78C96E758A088288B5CE497 /* MyWorkView.swift in Sources */,

@@ -26,7 +26,13 @@ targets:
         CFBundleDisplayName: WERK
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
-        UILaunchScreen: {}
+        UILaunchScreen:
+          # Brand ink behind the system launch screen, so the animated launch
+          # view starts from the same colour with no flash.
+          UIColorName: LaunchBackground
+          # The W mark at the size and place the launch animation starts from.
+          UIImageName: LaunchMark
+          UIImageRespectsSafeAreaInsets: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

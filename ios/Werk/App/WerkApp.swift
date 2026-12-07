@@ -28,8 +28,23 @@ struct WerkApp: App {
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    /// Cold launch only: the brand animation plays once per process.
+    @State private var showLaunch = true
 
     var body: some View {
+        ZStack {
+            content
+            if showLaunch {
+                LaunchView {
+                    withAnimation(.easeOut(duration: 0.3)) { showLaunch = false }
+                }
+                .transition(.opacity)
+                .zIndex(1)
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         if app.session == nil {
             SignInView()
         } else {

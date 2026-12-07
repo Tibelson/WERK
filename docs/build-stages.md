@@ -234,6 +234,16 @@ The W mark is the app icon and the sign-in hero; "WERK" and "WORK · EARN ·
 GROW" are real text, never pixels (accessibility-check skill). Tokens live in
 `ios/Werk/Core/DesignSystem/Theme.swift`.
 
+### Launch animation (`ios/Werk/Features/Launch/LaunchView.swift`)
+On a cold launch the brand lockup builds and collapses before handing over to
+the app (about 2 s; a tap skips it): the W mark (already on the system launch
+screen at the same size and place) → a vertical bar grows beside it → WERK
+slides out from behind the bar while the column widens, keeping the lockup
+centred → WORK · EARN · GROW slides out beneath → short hold → everything
+retreats into the bar in reverse order → the mark scales away → the app fades
+in. Critically damped springs, no bounce. Reduce Motion shows the finished
+lockup with no movement, then cross-fades.
+
 ### Mandatory test 3 (offline apply), client half
 - Unit: `SyncEngineTests` covers offline → reconnect (one local row, the same op id
   in both pushes), a lost response retried with the same key, 5xx keeping ops, an

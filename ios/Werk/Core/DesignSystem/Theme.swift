@@ -85,6 +85,31 @@ extension ButtonStyle where Self == WerkPrimaryButtonStyle {
     static var werkPrimary: WerkPrimaryButtonStyle { WerkPrimaryButtonStyle() }
 }
 
+/// "WER" + copper "K", wide and heavy like the brand wordmark. Real text.
+struct WerkWordmark: View {
+    var body: some View {
+        (Text("WER").foregroundStyle(Color.werkPaper) + Text("K").foregroundStyle(Color.werkCopper))
+            .font(.largeTitle.weight(.heavy).width(.expanded))
+            .tracking(2)
+    }
+}
+
+/// "WORK • EARN • GROW", tracked out, with copper separators.
+struct WerkTagline: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("WORK")
+            Text("•").foregroundStyle(Color.werkCopper)
+            Text("EARN")
+            Text("•").foregroundStyle(Color.werkCopper)
+            Text("GROW")
+        }
+        .font(.caption.weight(.medium))
+        .tracking(4)
+        .foregroundStyle(Color.werkPaper.opacity(0.8))
+    }
+}
+
 /// The W mark, the "WERK" wordmark and the tagline. Text stays text (no text in
 /// images), so it scales, translates and reads aloud.
 struct BrandLockup: View {
@@ -95,19 +120,8 @@ struct BrandLockup: View {
                 .scaledToFit()
                 .frame(maxWidth: 132)
                 .accessibilityHidden(true)
-            (Text("WER").foregroundStyle(Color.werkPaper) + Text("K").foregroundStyle(Color.werkCopper))
-                .font(.largeTitle.weight(.heavy).width(.expanded))
-                .tracking(2)
-            HStack(spacing: 10) {
-                Text("WORK")
-                Text("•").foregroundStyle(Color.werkCopper)
-                Text("EARN")
-                Text("•").foregroundStyle(Color.werkCopper)
-                Text("GROW")
-            }
-            .font(.caption.weight(.medium))
-            .tracking(4)
-            .foregroundStyle(Color.werkPaper.opacity(0.8))
+            WerkWordmark()
+            WerkTagline()
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
