@@ -1,10 +1,10 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
-import { asApiError, messageForError } from '@/lib/api/client';
+import { asApiError, messageForError, type Report } from '@/lib/api/client';
+import type { Page } from '@/components/LoadMore';
 import { authedApi } from '@/lib/api/server';
 
-export type ResolveState = { error?: string; ok?: string };
+export type ResolveState = { error?: string; ok?: string; report?: Report };
 
 /**
  * Resolve a report.
@@ -25,7 +25,7 @@ export async function resolveReport(
   }
 
   const api = await authedApi();
-  const { error, response } = await api.POST('/v1/admin/reports/{report_id}/resolve', {
+  const { data, error, response } = await api.POST('/v1/admin/reports/{report_id}/resolve', {
     params: { path: { report_id: id } },
     body: { resolution },
   });
@@ -35,6 +35,26 @@ export async function resolveReport(
     return { error: messageForError(apiError?.code, `Could not resolve (${response?.status}).`) };
   }
 
-  revalidatePath('/admin/reports');
-  return { ok: 'Resolved. Completion is unblocked for this agreement.' };
+  // No revalidatePath: the row updates from the server's answer and stays in
+  // place showing the outcome. Re-rendering the queue would drop the decided
+  // row (and its confirmation) the moment it leaves this tab. The page is
+  // dynamic, so the next visit shows the fresh queue.
+  return { ok: 'Resolved. Completion is unblocked for this agreement.', report: data };
+}
+
+/** The next page of the queue, for "Load more". */
+export async function loadReports(
+  status: 'open' | 'resolved',
+  cursor: string,
+): Promise<Page<Report>> {
+  const api = await authedApi();
+  const { data, error, response } = await api.GET('/v1/admin/reports', {
+    params: { query: { status, cursor } },
+  });
+  if (error || !data) {
+    return {
+      error: messageForError(asApiError(error)?.code, `Could not load more (${response?.status}).`),
+    };
+  }
+  return { items: data.items, next_cursor: data.next_cursor };
 }

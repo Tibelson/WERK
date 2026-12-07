@@ -21,9 +21,10 @@ const TYPE_TONE: Record<string, BadgeTone> = {
   other: 'neutral',
 };
 
-export function ReportRow({ report }: { report: Report }) {
+export function ReportRow({ report: initial }: { report: Report }) {
   const [state, action, pending] = useActionState<ResolveState, FormData>(resolveReport, {});
-  const open = report.status === 'open';
+  const report = state.report?.id === initial.id ? state.report : initial;
+  const open = report.status === 'open' && !state.ok;
 
   return (
     <li className="border-b border-gray-100 py-4">
@@ -34,13 +35,18 @@ export function ReportRow({ report }: { report: Report }) {
               {TYPE_LABEL[report.type] ?? report.type}
             </Badge>
             {open ? (
-              <Badge tone="warn" srText="Still open">Open</Badge>
+              <Badge tone="warn" srText="Still open">
+                Open
+              </Badge>
             ) : (
-              <Badge tone="ok" srText="Already resolved">Resolved</Badge>
+              <Badge tone="ok" srText="Already resolved">
+                Resolved
+              </Badge>
             )}
           </div>
           <p className="mt-2 font-mono text-xs text-gray-500">
-            agreement {report.agreement_id.slice(0, 8)} · reported by {report.reporter_id.slice(0, 8)}
+            agreement {report.agreement_id.slice(0, 8)} · reported by{' '}
+            {report.reporter_id.slice(0, 8)}
           </p>
           {report.details ? (
             <p className="mt-2 max-w-prose whitespace-pre-line text-sm text-gray-800">

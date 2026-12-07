@@ -360,6 +360,57 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Edit my profile
+         * @description Every field is optional; only the fields sent change. `categories` and
+         *     `bio` apply to workers and are ignored for other roles. Phone and role
+         *     cannot be changed here.
+         */
+        patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/v1/me/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register this device for push notifications
+         * @description Upserts by token: calling it again with the same token (on every app
+         *     start, or when FCM/APNs rotates it) is safe. A token belongs to one user
+         *     at a time — registering it moves it to the caller.
+         */
+        put: operations["registerDevice"];
+        post?: never;
+        /** Stop push to this device (on sign-out) */
+        delete: operations["unregisterDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workers this agent registered
+         * @description Agent only. Registration itself happens offline through the
+         *     `REGISTER_WORKER` sync op. Phones are masked: an agent registers people,
+         *     it does not get a contact list.
+         */
+        get: operations["listMyRegisteredWorkers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -391,6 +442,36 @@ export interface paths {
         get: operations["listMyAgreements"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ussd/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Africa's Talking USSD session callback
+         * @description Called by the aggregator on every key press, not by WERK clients.
+         *     `text` is the whole session so far, `*`-joined (`1*2*J4821`). The reply
+         *     is plain text: `CON …` keeps the session open, `END …` closes it. Every
+         *     screen is at most 160 characters with numbered options
+         *     (`rules/ussd.md`), and every flow is at most 5 screens.
+         *
+         *     No bearer token: the caller is the aggregator. The request must carry
+         *     `?key=` equal to the server's `USSD_CALLBACK_KEY`, otherwise `END` with
+         *     a generic message and nothing is processed. The user is identified by
+         *     `phoneNumber`; a number with no account is created as a worker with
+         *     `created_via=ussd` on first apply, never on a menu view.
+         */
+        post: operations["ussdCallback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -599,7 +680,7 @@ export interface components {
          * @description Stable enum. Branch on this, never on `message`.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED" | "PHONE_TAKEN";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -638,6 +719,39 @@ export interface components {
             categories?: components["schemas"]["Category"][];
             rating_avg?: number | null;
             jobs_completed?: number;
+            bio?: string | null;
+        };
+        MeUpdate: {
+            name?: string;
+            area?: string;
+            /** @enum {string} */
+            lang?: "en";
+            categories?: components["schemas"]["Category"][];
+            bio?: string | null;
+        };
+        DeviceToken: {
+            /** @enum {string} */
+            platform: "android" | "ios";
+            /** @description FCM registration token or APNs device token (hex). */
+            token: string;
+        };
+        RegisteredWorker: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @example +23324****567 */
+            phone_masked: string;
+            area: string;
+            categories?: components["schemas"]["Category"][];
+            /**
+             * @description `pending_confirmation` until the worker proves the phone is theirs
+             *     by signing in with an OTP or confirming over USSD
+             *     (architecture.md §8.2). A pending worker cannot apply.
+             * @enum {string}
+             */
+            status: "pending_confirmation" | "active";
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description List-row projection. Keep this small — it funds the 5 KB budget. */
         JobCompact: {
@@ -879,7 +993,20 @@ export interface components {
              * @description When the user acted offline. Informational only — the server never uses a client clock for ordering.
              */
             created_at?: string;
-            /** @description Shape depends on `type`. */
+            /**
+             * @description Shape depends on `type`. A payload that does not match is rejected
+             *     with `VALIDATION_FAILED` (it can never succeed, so clear it).
+             *     - `APPLY`: `{ job_id, message?, channel?: android|ios|agent }` — the op `id` becomes the application id
+             *     - `COMPLETE`: `{ agreement_id }`
+             *     - `PAID`: `{ agreement_id, declaration: marked_paid|confirmed_received|not_received }`
+             *     - `REPORT`: `{ agreement_id, type: no_show|not_paid|unsafe|other, details? }` — the op `id` becomes the report id
+             *     - `RATE`: `{ agreement_id, stars: 1-5, comment? }`
+             *     - `REGISTER_WORKER`: `{ phone, name, area, categories: Category[] (1-5), consent: true }` —
+             *       agent only (`NOT_ALLOWED` otherwise); `consent` must be `true` (`CONSENT_REQUIRED`);
+             *       a number that already has an account is rejected with `PHONE_TAKEN`. The op `id`
+             *       becomes the user id. Entity: `RegisteredWorker` with `status: pending_confirmation`;
+             *       the worker gets an SMS asking them to confirm (architecture.md §8.2).
+             */
             payload: {
                 [key: string]: unknown;
             };
@@ -1612,6 +1739,109 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    registerDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceToken"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    unregisterDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Removed, or was not registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMyRegisteredWorkers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous `next_cursor`. Page size is 20. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of registered workers, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["RegisteredWorker"][];
+                        next_cursor?: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listMyApplications: {
         parameters: {
             query?: {
@@ -1667,6 +1897,50 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    ussdCallback: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    sessionId: string;
+                    /** @example *384*123# */
+                    serviceCode?: string;
+                    /** @example +233241234567 */
+                    phoneNumber: string;
+                    networkCode?: string;
+                    /** @example 1*2 */
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The next screen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Malformed callback. Aggregators get a plain `END` reply. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
         };
     };
     pushSyncBatch: {

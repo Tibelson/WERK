@@ -1,7 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { asApiError, messageForError } from '@/lib/api/client';
+import { asApiError, messageForError, type Applicant } from '@/lib/api/client';
+import type { Page } from '@/components/LoadMore';
 import { authedApi } from '@/lib/api/server';
 import { newIdempotencyKey } from '@/lib/idempotency';
 
@@ -65,4 +66,18 @@ export async function rejectApplicant(
 
   revalidatePath(`/jobs/${jobId}`);
   return { ok: 'Applicant declined.' };
+}
+
+/** The next page of applicants, for "Load more". */
+export async function loadApplicants(jobId: string, cursor: string): Promise<Page<Applicant>> {
+  const api = await authedApi();
+  const { data, error, response } = await api.GET('/v1/jobs/{job_id}/applications', {
+    params: { path: { job_id: jobId }, query: { cursor } },
+  });
+  if (error || !data) {
+    return {
+      error: messageForError(asApiError(error)?.code, `Could not load more (${response?.status}).`),
+    };
+  }
+  return { items: data.items, next_cursor: data.next_cursor };
 }

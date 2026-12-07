@@ -22,6 +22,11 @@ export default function PosterLayout({ children }: { children: React.ReactNode }
               </Link>
             </li>
             <li>
+              <Link href="/profile" className="font-medium text-gray-700 hover:text-brand-700">
+                Profile
+              </Link>
+            </li>
+            <li>
               <Link
                 href="/jobs/new"
                 className="rounded-md bg-brand-600 px-3 py-2 font-medium text-white hover:bg-brand-700"

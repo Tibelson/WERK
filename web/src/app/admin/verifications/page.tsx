@@ -1,7 +1,7 @@
 import { messageForError, asApiError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
 import { EmptyState, ErrorState } from '@/components/ui/States';
-import { VerificationRow } from './VerificationRow';
+import { VerificationList } from './VerificationList';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'ID queue — WERK admin' };
@@ -11,7 +11,9 @@ export default async function VerificationQueuePage({
 }: {
   searchParams: Promise<{ status?: 'pending' | 'approved' | 'rejected' }>;
 }) {
-  const { status = 'pending' } = await searchParams;
+  const raw = (await searchParams).status;
+  // An unknown ?status= falls back to the default tab instead of a 400.
+  const status = (['pending', 'approved', 'rejected'] as const).find((s) => s === raw) ?? 'pending';
   const api = await authedApi();
   const { data, error, response } = await api.GET('/v1/admin/verifications', {
     params: { query: { status } },
@@ -55,21 +57,22 @@ export default async function VerificationQueuePage({
             `Could not load the queue (${response?.status ?? 'no response'}).`,
           )}
         />
-      ) : data.items.length === 0 ? (
-        <EmptyState
-          title={status === 'pending' ? 'Nothing waiting' : `No ${status} submissions`}
-          body={
-            status === 'pending'
-              ? 'New ID submissions will appear here.'
-              : undefined
+      ) : (
+        // Always mounted, even when empty, and keyed on the tab: a refresh after
+        // a decision must not unmount the list and drop the decided row's
+        // confirmation. The list renders its own empty state.
+        <VerificationList
+          key={status}
+          status={status}
+          initialItems={data.items}
+          nextCursor={data.next_cursor}
+          empty={
+            <EmptyState
+              title={status === 'pending' ? 'Nothing waiting' : `No ${status} submissions`}
+              body={status === 'pending' ? 'New ID submissions will appear here.' : undefined}
+            />
           }
         />
-      ) : (
-        <ul className="border-t border-gray-200">
-          {data.items.map((item) => (
-            <VerificationRow key={item.id} item={item} />
-          ))}
-        </ul>
       )}
     </>
   );

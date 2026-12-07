@@ -41,13 +41,19 @@ test.describe('poster flow', () => {
     await page.goto('/jobs');
 
     await expect(page.getByRole('heading', { name: 'My jobs', level: 1 })).toBeVisible();
-    const row = page.getByRole('row').filter({ hasText: 'Weekend waiter' }).first();
+    // A table row on desktop, a card on a phone: CSS shows one, so take the
+    // visible one rather than assuming a viewport.
+    const row = page
+      .getByRole('row')
+      .or(page.getByRole('listitem'))
+      .filter({ hasText: 'Weekend waiter', visible: true })
+      .first();
     await expect(row).toContainText('GHS 80.00/shift');
     await expect(row).toContainText('Adum');
     await expect(row).toContainText('3 left');
 
     // Hard rule: no images in list rows.
-    await expect(page.locator('table img')).toHaveCount(0);
+    await expect(page.locator('main img')).toHaveCount(0);
   });
 
   test('post a job: client-side validation fires before any request', async ({ page }) => {
@@ -155,6 +161,24 @@ test.describe('poster flow', () => {
     // validates the header and the body against the contract.
     await page.getByRole('button', { name: /i have paid the worker/i }).click();
     await expect(page.getByText(/marked as paid/i)).toBeVisible();
+  });
+
+  test('profile: shows the account and saves an edited name', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your profile' })).toBeVisible();
+    await expect(page.getByText(/cannot be changed here/i)).toBeVisible();
+
+    const name = page.getByLabel('Name or business name');
+    await name.fill('Mensah Catering Services');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+
+    // Client and server validation agree: an empty name is refused on the field.
+    await name.fill('');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('#name-error')).toContainText(/enter the name/i);
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
   });
 });
 

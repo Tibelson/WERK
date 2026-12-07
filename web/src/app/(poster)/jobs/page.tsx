@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { messageForError, asApiError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
-import { JobsTable } from '@/components/JobsTable';
+import { JobsList } from './JobsList';
 import { ErrorState } from '@/components/ui/States';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,10 @@ export default async function JobsPage() {
       <>
         <PageHeading />
         <ErrorState
-          message={messageForError(apiError?.code, `Could not load jobs (${response?.status ?? 'no response'}).`)}
+          message={messageForError(
+            apiError?.code,
+            `Could not load jobs (${response?.status ?? 'no response'}).`,
+          )}
           retry={
             <Link href="/jobs" className="text-sm font-medium underline">
               Try again
@@ -37,8 +40,9 @@ export default async function JobsPage() {
 
   return (
     <>
-      <PageHeading count={data.items.length} />
-      <JobsTable jobs={data.items} />
+      {/* With more pages the loaded count is not the total, so don't show it. */}
+      <PageHeading count={data.next_cursor ? undefined : data.items.length} />
+      <JobsList initialItems={data.items} nextCursor={data.next_cursor} />
     </>
   );
 }

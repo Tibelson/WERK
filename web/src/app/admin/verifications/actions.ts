@@ -1,10 +1,10 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
-import { asApiError, messageForError } from '@/lib/api/client';
+import { asApiError, messageForError, type Verification } from '@/lib/api/client';
+import type { Page } from '@/components/LoadMore';
 import { authedApi } from '@/lib/api/server';
 
-export type DecisionState = { error?: string; ok?: string };
+export type DecisionState = { error?: string; ok?: string; item?: Verification };
 
 /**
  * Approve or reject an ID submission.
@@ -31,7 +31,7 @@ export async function decideVerification(
   }
 
   const api = await authedApi();
-  const { error, response } = await api.POST(
+  const { data, error, response } = await api.POST(
     '/v1/admin/verifications/{verification_id}/decision',
     {
       params: { path: { verification_id: id } },
@@ -42,12 +42,21 @@ export async function decideVerification(
   if (error) {
     const apiError = asApiError(error);
     return {
-      error: messageForError(apiError?.code, `Could not record the decision (${response?.status}).`),
+      error: messageForError(
+        apiError?.code,
+        `Could not record the decision (${response?.status}).`,
+      ),
     };
   }
 
-  revalidatePath('/admin/verifications');
-  return { ok: decision === 'approve' ? 'Approved. The worker is now verified.' : 'Rejected.' };
+  // No revalidatePath: the row updates from the server's answer and stays in
+  // place showing the outcome. Re-rendering the queue would drop the decided
+  // row (and its confirmation) the moment it leaves this tab. The page is
+  // dynamic, so the next visit shows the fresh queue.
+  return {
+    ok: decision === 'approve' ? 'Approved. The worker is now verified.' : 'Rejected.',
+    item: data,
+  };
 }
 
 /**
@@ -74,4 +83,21 @@ export async function getIdImageUrl(
     };
   }
   return { url: data.url, expiresAt: data.expires_at };
+}
+
+/** The next page of the queue, for "Load more". */
+export async function loadVerifications(
+  status: 'pending' | 'approved' | 'rejected',
+  cursor: string,
+): Promise<Page<Verification>> {
+  const api = await authedApi();
+  const { data, error, response } = await api.GET('/v1/admin/verifications', {
+    params: { query: { status, cursor } },
+  });
+  if (error || !data) {
+    return {
+      error: messageForError(asApiError(error)?.code, `Could not load more (${response?.status}).`),
+    };
+  }
+  return { items: data.items, next_cursor: data.next_cursor };
 }
