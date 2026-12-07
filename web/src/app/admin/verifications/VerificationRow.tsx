@@ -65,7 +65,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
               {item.reason}
             </p>
           ) : null}
-          {item.reviewed_at ? (
+          {item.status !== 'pending' && item.reviewed_at ? (
             <p className="mt-1 text-xs text-gray-500">
               Reviewed{' '}
               {new Intl.DateTimeFormat('en-GB', {

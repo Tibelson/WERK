@@ -26,7 +26,7 @@ describe('RatingForm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send rating' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Your rating is recorded');
-    const sent = rateWorker.mock.calls[0][1] as FormData;
+    const sent = rateWorker.mock.calls[0]?.[1] as FormData;
     expect(sent.get('stars')).toBe('4');
     expect(sent.get('comment')).toBe('On time');
     expect(sent.get('idempotency_key')).toBe('k1');
