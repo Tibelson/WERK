@@ -18,12 +18,14 @@ Format:
 - Change: parse the `multipart/form-data` body the contract describes (`id_type`, `id_number`, `image`, `consent`); today the route reads `req.body` JSON and `image_key`, so a multipart request arrives with no fields and fails validation
 - Why: the iOS ID verification screen sends multipart with a compressed JPEG, as the contract says
 - Stub used meanwhile: tested against the prism mock (`WERK_API_BASE_URL=http://127.0.0.1:4010`)
+- Still open at 11b7b3c: the route still reads `req.body.image_key`
 
 ### [ios] `GET /v1/me` should return `categories` and `bio`
 - File(s): `backend/src/channels/http/serializers.ts` (`me`)
 - Change: include `categories` and `bio` (both in the `Me` schema) once `PATCH /v1/me` lands
 - Why: the Profile screen shows and edits them; without them the edit form starts empty
 - Stub used meanwhile: the app keeps its last known values when the fields are absent
+- Done on `claude/pensive-chandrasekhar-9b750c` (11b7b3c): seen in the iOS app against that branch's backend; closes when it reaches main
 
 ### [ios] Sync-pulled jobs should carry `poster.id`
 - File(s): `backend/src/channels/sync/changes.ts` (`s.jobFull(job, …)` gets no `poster`)

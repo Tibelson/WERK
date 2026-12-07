@@ -182,8 +182,9 @@ final class AppModel {
 
     func refreshMyJobs() async throws {
         guard let userId = session?.userId else { return }
-        let page = try await api.listJobs()
-        try await engine.store(jobs: page.items, postedBy: userId)
+        let api = self.api
+        let jobs = try await APIClient.allPages { try await api.listJobs(cursor: $0) }
+        try await engine.store(jobs: jobs, postedBy: userId)
     }
 
     func postJob(_ job: JobCreateDTO) async throws -> String {
@@ -195,8 +196,10 @@ final class AppModel {
 
     /// Open jobs matching a filter, merged into the local list.
     func fetchJobs(matching filter: JobsFilter) async throws {
-        let page = try await api.listJobs(query: filter.queryItems)
-        try await engine.store(jobs: page.items)
+        let api = self.api
+        let query = filter.queryItems
+        let jobs = try await APIClient.allPages(maxPages: 3) { try await api.listJobs(query: query, cursor: $0) }
+        try await engine.store(jobs: jobs)
     }
 
     private static let lastUserKey = "werk.lastUserId"

@@ -94,16 +94,35 @@ struct APIClient: Sendable {
     // MARK: Jobs (poster side, online only)
 
     /// `GET /v1/jobs`. A poster gets their own jobs; anyone else gets open jobs matching `query`.
-    func listJobs(query: [URLQueryItem] = []) async throws -> PageDTO<JobDTO> {
-        try await send("GET", "/v1/jobs", query: query)
+    func listJobs(query: [URLQueryItem] = [], cursor: String? = nil) async throws -> PageDTO<JobDTO> {
+        try await send("GET", "/v1/jobs", query: query + Self.cursorItem(cursor))
     }
 
     func createJob(_ job: JobCreateDTO) async throws -> JobDTO {
         try await send("POST", "/v1/jobs", body: try WireFormat.encoder().encode(job))
     }
 
-    func applicants(jobId: String) async throws -> PageDTO<ApplicantDTO> {
-        try await send("GET", "/v1/jobs/\(jobId)/applications")
+    func applicants(jobId: String, cursor: String? = nil) async throws -> PageDTO<ApplicantDTO> {
+        try await send("GET", "/v1/jobs/\(jobId)/applications", query: Self.cursorItem(cursor))
+    }
+
+    private static func cursorItem(_ cursor: String?) -> [URLQueryItem] {
+        cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+    }
+
+    /// Follows the opaque `next_cursor` until the last page, or `maxPages`
+    /// (a stop in case a server bug never ends the list).
+    static func allPages<Item: Sendable>(maxPages: Int = 10,
+                                         _ fetch: (String?) async throws -> PageDTO<Item>) async throws -> [Item] {
+        var items: [Item] = []
+        var cursor: String?
+        for _ in 0..<maxPages {
+            let page = try await fetch(cursor)
+            items += page.items
+            guard let next = page.nextCursor, !next.isEmpty, next != cursor else { break }
+            cursor = next
+        }
+        return items
     }
 
     /// The key is kept by the caller and reused when the same accept is retried.

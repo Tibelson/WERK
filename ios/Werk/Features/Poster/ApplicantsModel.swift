@@ -33,11 +33,13 @@ final class ApplicantsModel {
         isLoading = true
         defer { isLoading = false }
         do {
-            let page = try await api.applicants(jobId: jobId)
+            let api = self.api
+            let jobId = self.jobId
+            let items = try await APIClient.allPages { try await api.applicants(jobId: jobId, cursor: $0) }
             let id = jobId
             let existing = try context.fetch(FetchDescriptor<Applicant>(predicate: #Predicate { $0.jobId == id }))
             let byId = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            for dto in page.items {
+            for dto in items {
                 if let row = byId[dto.applicationId.lowercased()] {
                     row.apply(dto)
                 } else {

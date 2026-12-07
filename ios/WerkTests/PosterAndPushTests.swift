@@ -177,6 +177,22 @@ struct AppModelProfileTests {
         #expect(app.profile?.tier == .idSubmitted)
     }
 
+    @Test func `every page of a poster's jobs is fetched, following the opaque cursor`() async throws {
+        let poster = AppModel(container: try WerkSchema.container(inMemory: true), baseURL: URL(string: "http://werk.test")!,
+                              initialSession: Session(accessToken: "a", refreshToken: "r", userId: "p1",
+                                                      phone: "+233241234567", role: "poster"),
+                              persist: { _ in }, transport: { try await self.server.handle($0) })
+        let second = Fixtures.job.replacingOccurrences(of: #""id":"j1""#, with: #""id":"j2""#)
+        await server.on("GET /v1/jobs", 200, #"{"items":[\#(Fixtures.job)],"next_cursor":"eyJrIjoxfQ"}"#)
+        await server.on("GET /v1/jobs", 200, #"{"items":[\#(second)],"next_cursor":null}"#)
+        try await poster.refreshMyJobs()
+        let requests = await server.requests("GET /v1/jobs")
+        #expect(requests.count == 2)
+        #expect(requests.last?.url?.query == "cursor=eyJrIjoxfQ")
+        let ids = try poster.container.mainContext.fetch(FetchDescriptor<Job>()).map(\.id).sorted()
+        #expect(ids == ["j1", "j2"])
+    }
+
     @Test func `a poster's own jobs come from GET v1 jobs`() async throws {
         let poster = AppModel(container: try WerkSchema.container(inMemory: true), baseURL: URL(string: "http://werk.test")!,
                               initialSession: Session(accessToken: "a", refreshToken: "r", userId: "p1",
