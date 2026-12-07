@@ -40,6 +40,7 @@ targets:
           # Plain http to 127.0.0.1 / localhost only (the local backend).
           NSAllowsLocalNetworking: true
         WERKAPIBaseURL: $(WERK_API_BASE_URL)
+        NSCameraUsageDescription: WERK uses the camera only to take a photo of your ID for verification.
         # The brand is dark-first (docs/themes.png).
         UIUserInterfaceStyle: Dark
     settings:

@@ -12,6 +12,7 @@ struct AgreementDetailView: View {
     @State private var confirmingDone = false
     @State private var confirmingPayment = false
     @State private var reporting = false
+    @State private var rating = false
     @State private var sent = 0
     @State private var saveError: String?
 
@@ -103,6 +104,7 @@ struct AgreementDetailView: View {
         }
         .werkBackground()
         .sheet(isPresented: $reporting) { ReportSheet(agreement: a) }
+        .sheet(isPresented: $rating) { RatingSheet(agreement: a, ratingWorker: !isWorker(a)) }
     }
 
     @ViewBuilder private func actions(_ a: Agreement) -> some View {
@@ -138,6 +140,15 @@ struct AgreementDetailView: View {
                     Text("WERK records what you tell it. It does not move money.")
                 }
             }
+            if a.isComplete, let stars = a.myRatingStars {
+                Label("You rated this job \(stars) of 5", systemImage: "star.fill")
+            } else if a.isComplete && a.canRate && !pending("RATE") {
+                Button {
+                    rating = true
+                } label: {
+                    Label(isWorker(a) ? "Rate the Poster" : "Rate the Worker", systemImage: "star")
+                }
+            }
             Button(role: .destructive) {
                 reporting = true
             } label: {
@@ -163,6 +174,7 @@ struct AgreementDetailView: View {
         case "COMPLETE": "Job done"
         case "PAID": "Payment"
         case "REPORT": "Report"
+        case "RATE": "Rating"
         default: op.type.capitalized
         }
     }

@@ -8,6 +8,8 @@ final class SignInModel {
     enum Step { case phone, code }
 
     var step: Step = .phone
+    /// Only used when the number is new; an existing account keeps its role.
+    var role: SignInRole = .worker
     var localNumber = ""
     var code = ""
     var devCode: String?
@@ -48,7 +50,7 @@ final class SignInModel {
         isWorking = true
         defer { isWorking = false }
         do {
-            try await app.verify(phone: phone, code: code.filter(\.isNumber))
+            try await app.verify(phone: phone, code: code.filter(\.isNumber), role: role.rawValue)
         } catch {
             self.error = Self.message(for: error)
         }
@@ -64,6 +66,12 @@ final class SignInModel {
         default: "Something went wrong. Try again."
         }
     }
+}
+
+enum SignInRole: String, CaseIterable, Identifiable {
+    case worker, poster
+    var id: String { rawValue }
+    var label: String { self == .worker ? "Find work" : "Get help" }
 }
 
 struct SignInView: View {
@@ -124,6 +132,18 @@ struct SignInView: View {
             Text("Your mobile number")
         } footer: {
             Text("We'll text you a 6-digit code. Short jobs near you, paid the way you agree.")
+        }
+        Section {
+            Picker("I want to", selection: $model.role) {
+                ForEach(SignInRole.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("I want to")
+        } footer: {
+            Text(model.role == .worker
+                 ? "Find short jobs and get hired."
+                 : "Post jobs and hire workers. Already have an account? Your role stays as it is.")
         }
         primary("Send code", enabled: model.phone != nil) {
             await model.requestCode(using: app)

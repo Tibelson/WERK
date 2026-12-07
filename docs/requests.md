@@ -13,6 +13,34 @@ Format:
 
 ## Open
 
+### [ios] `POST /v1/verifications` must accept multipart/form-data
+- File(s): `backend/src/channels/http/routes.ts` (verifications route), a multipart parser
+- Change: parse the `multipart/form-data` body the contract describes (`id_type`, `id_number`, `image`, `consent`); today the route reads `req.body` JSON and `image_key`, so a multipart request arrives with no fields and fails validation
+- Why: the iOS ID verification screen sends multipart with a compressed JPEG, as the contract says
+- Stub used meanwhile: tested against the prism mock (`WERK_API_BASE_URL=http://127.0.0.1:4010`)
+- Done on `claude/pensive-chandrasekhar-9b750c` (d0fc992): the iOS upload got 202, a `verifications` row with a hashed number and an image, tier `id_submitted`; neither the raw ID number nor the phone appeared in the server log. Closes when it reaches main
+
+### [ios] `GET /v1/me` should return `categories` and `bio`
+- File(s): `backend/src/channels/http/serializers.ts` (`me`)
+- Change: include `categories` and `bio` (both in the `Me` schema) once `PATCH /v1/me` lands
+- Why: the Profile screen shows and edits them; without them the edit form starts empty
+- Stub used meanwhile: the app keeps its last known values when the fields are absent
+- Done on `claude/pensive-chandrasekhar-9b750c` (11b7b3c): seen in the iOS app against that branch's backend; closes when it reaches main
+
+### [ios] Sync-pulled jobs should carry `poster.id`
+- File(s): `backend/src/channels/sync/changes.ts` (`s.jobFull(job, …)` gets no `poster`)
+- Change: pass the poster (at least `poster.id`) so a poster's phone can tell its own jobs from the open ones
+- Why: "My Jobs" on iOS needs it offline
+- Stub used meanwhile: the app marks jobs returned by `GET /v1/jobs` (a poster's own list) and jobs it posted itself
+- Done on `claude/pensive-chandrasekhar-9b750c` (d0fc992); the app already reads `poster.id` from pulled jobs. Closes when it reaches main
+
+### [ios] `can_rate` should be false once this user has rated
+- File(s): `backend/src/channels/sync/changes.ts`, `routes.ts` (`canRate: …`)
+- Change: `can_rate` = both confirmed **and** no rating by this user yet (the contract's description)
+- Why: today it stays true after rating, so a second phone would offer Rate again and get `ALREADY_RATED`
+- Stub used meanwhile: iOS keeps `myRatingStars` locally and treats `ALREADY_RATED` as rated
+- Done on `claude/pensive-chandrasekhar-9b750c` (d0fc992). Closes when it reaches main
+
 ## Done
 
 ### [web] Backend route for the signed ID-image URL

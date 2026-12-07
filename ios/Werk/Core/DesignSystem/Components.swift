@@ -95,3 +95,34 @@ extension JobApplication {
         }
     }
 }
+
+/// Navigation values that aren't plain ids, so two kinds of detail can share a stack.
+struct AgreementRoute: Hashable { let id: String }
+struct JobRoute: Hashable { let id: String }
+
+/// The user's trust level. Icon + words, never colour alone.
+struct TierBadge: View {
+    let tier: VerificationTier
+
+    var body: some View {
+        switch tier {
+        case .phone:
+            StatusLabel(text: "Phone verified", systemImage: "phone.circle", tint: .secondary)
+        case .idSubmitted:
+            StatusLabel(text: "ID under review", systemImage: "clock.badge.checkmark", tint: .werkPending)
+        case .idVerified:
+            StatusLabel(text: "Verified", systemImage: "checkmark.seal.fill", tint: .werkCopper)
+                .accessibilityLabel("Verified ID")
+        }
+    }
+}
+
+/// Read-only stars, read aloud as "4.5 out of 5 stars".
+struct StarsText: View {
+    let value: Double
+
+    var body: some View {
+        Label(value.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+            .accessibilityLabel("\(value.formatted(.number.precision(.fractionLength(1)))) out of 5 stars")
+    }
+}
