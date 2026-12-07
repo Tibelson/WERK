@@ -226,10 +226,11 @@ cd android
 | Agent: register a worker offline (`REGISTER_WORKER`; name, phone, area, 1–5 categories, consent), list from `GET /v1/agent/workers` with pending/active, "N registrations waiting to sync", `PHONE_TAKEN` / `CONSENT_REQUIRED` / `NOT_ALLOWED` on the row | ✅ |
 | Push: `PUT /v1/me/devices` after sign-in and on start, `DELETE` before sign-out; FCM behind `PushTokenProvider`, no-op without `google-services.json` | ✅ (no Firebase SDK) |
 | Offline: Room + outbox in one transaction, `Pending sync` until a server result, rejected ops keep their reason; Room migrations 1→4, never destructive | ✅ |
-| Unit tests: sync engine, `REGISTER_WORKER` op (payload, PHONE_TAKEN, consent, lost-response replay, phone leaves the outbox), every ViewModel, JPEG budget, money parse, device registrar, cursor paging | ✅ 38 passing |
+| Unit tests: sync engine, `REGISTER_WORKER` op (payload, PHONE_TAKEN, consent, lost-response replay, phone leaves the outbox), every ViewModel, JPEG budget, money parse, device registrar, cursor paging, agent invite code | ✅ 40 passing |
 | Pagination: jobs (up to 3 pages), applicants and agent workers follow `next_cursor` (20 a page) | ✅ |
 | Release APK (R8 + resource shrinking) | ✅ 1.98 MB (budget 10 MB) |
-| SMS Retriever, Baseline Profile, Keystore-backed tokens, real FCM, agent invite code | ⬜ open |
+| Agent sign-up asks for the invite code (`invite_code`); a wrong code keeps the same OTP for a retry | ✅ checked against f7bc574 |
+| SMS Retriever, Baseline Profile, Keystore-backed tokens, real FCM | ⬜ open |
 
 **Verified on the `werk_pixel` emulator** (2026-12-07):
 - *Against `main`'s backend on :3001:* worker applies → poster accepts (curl) → worker confirms

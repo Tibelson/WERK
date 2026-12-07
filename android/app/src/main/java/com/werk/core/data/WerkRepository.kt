@@ -50,7 +50,7 @@ interface WerkRepository {
     suspend fun dismissOp(opId: String)
 
     suspend fun requestOtp(phone: String): OtpRequestResponse
-    suspend fun signIn(phone: String, code: String, role: String)
+    suspend fun signIn(phone: String, code: String, role: String, inviteCode: String? = null)
     suspend fun signOut()
 }
 
@@ -146,8 +146,8 @@ class DefaultWerkRepository(
 
     override suspend fun requestOtp(phone: String) = api.requestOtp(phone)
 
-    override suspend fun signIn(phone: String, code: String, role: String) {
-        val pair = api.verifyOtp(phone, code, role = role)
+    override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) {
+        val pair = api.verifyOtp(phone, code, role = role, inviteCode = inviteCode)
         val user = pair.user
         session.save(
             Session(

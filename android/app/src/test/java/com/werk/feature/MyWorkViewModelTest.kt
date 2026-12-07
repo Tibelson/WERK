@@ -51,7 +51,7 @@ class MyWorkViewModelTest {
         }
         override suspend fun dismissOp(opId: String) {}
         override suspend fun requestOtp(phone: String) = OtpRequestResponse()
-        override suspend fun signIn(phone: String, code: String, role: String) {}
+        override suspend fun signIn(phone: String, code: String, role: String, inviteCode: String?) {}
         override suspend fun signOut() {}
     }
 

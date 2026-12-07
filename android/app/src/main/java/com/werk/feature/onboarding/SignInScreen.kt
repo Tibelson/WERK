@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ fun SignInScreen(
     onVerify: () -> Unit,
     onChangeNumber: () -> Unit,
     onRoleChange: (String) -> Unit = {},
+    onInviteCodeChange: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         state.devCode?.let { code ->
@@ -103,6 +105,7 @@ fun SignInScreen(
                                 Text(stringResource(label), Modifier.padding(start = 8.dp))
                             }
                         }
+                        if (state.role == "agent") InviteCodeField(state, onInviteCodeChange)
                         Text(
                             stringResource(R.string.signin_role_note),
                             style = MaterialTheme.typography.bodySmall,
@@ -128,6 +131,8 @@ fun SignInScreen(
                 }
                 SignInUiState.Step.CODE -> {
                     Text(stringResource(R.string.signin_code_sent, maskPhone(state.phone.orEmpty())))
+                    // Still editable here: a wrong code comes back after the OTP step and the OTP stays valid.
+                    if (state.role == "agent") InviteCodeField(state, onInviteCodeChange)
                     OutlinedTextField(
                         value = state.code,
                         onValueChange = onCodeChange,
@@ -157,6 +162,26 @@ fun SignInScreen(
             }
         }
     }
+}
+
+@Composable
+private fun InviteCodeField(state: SignInUiState, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = state.inviteCode,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.signin_invite_label)) },
+        supportingText = { Text(stringResource(R.string.signin_invite_hint)) },
+        singleLine = true,
+        isError = state.error == R.string.signin_invite_wrong,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SignInAgentPreview() = WerkTheme {
+    SignInScreen(SignInUiState(phone = "+233241234567", role = "agent", inviteCode = "WERK-AGNT", code = "123456", error = R.string.signin_invite_wrong), {}, {}, {}, {}, {})
 }
 
 @Preview(showBackground = true)

@@ -42,10 +42,14 @@ class WerkApi(
         call("POST", "/v1/auth/otp/request", buildJsonObject { put("phone", phone) }.toString(), auth = false)
             .let { json.decodeFromString(it) }
 
-    suspend fun verifyOtp(phone: String, code: String, role: String): TokenPair =
+    suspend fun verifyOtp(phone: String, code: String, role: String, inviteCode: String? = null): TokenPair =
         call(
             "POST", "/v1/auth/otp/verify",
-            buildJsonObject { put("phone", phone); put("code", code); put("role", role) }.toString(),
+            buildJsonObject {
+                put("phone", phone); put("code", code); put("role", role)
+                // Agent sign-up is invite-only; the server ignores it for other roles and existing accounts.
+                if (role == "agent" && !inviteCode.isNullOrBlank()) put("invite_code", inviteCode.trim())
+            }.toString(),
             auth = false,
         ).let { json.decodeFromString(it) }
 

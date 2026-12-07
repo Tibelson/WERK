@@ -13,13 +13,15 @@ Format:
 
 ## Open
 
+## Done
+
 ### [android] Gate the agent role behind an invite code
 - File(s): openapi.yaml (`/v1/auth/otp/verify` body), modules/identity
 - Change: an `invite_code` on first sign-up when `role` is `agent` (docs/android.md §6: "unlocked by an agent invite code verified online once"), rejected with `NOT_ALLOWED` if missing or wrong
 - Why: today anyone can sign up as an agent and register workers in other people's names; the SMS confirmation step limits the harm but does not stop it
 - Stub used meanwhile: the Android sign-in offers "Register workers (agent)" with no code; the server's role check is the only gate
+- Done: backend + contract at f7bc574 on `claude/pensive-chandrasekhar-9b750c` (`invite_code` on `/v1/auth/otp/verify`, 403 `NOT_ALLOWED`, OTP not consumed, case-insensitive, demo code `WERK-AGENT-DEMO`); Android sends it when "Register workers (agent)" is picked, keeps the code step on `NOT_ALLOWED` so the same OTP can be retried, and keeps the agent role in the session afterwards. Checked on `werk_pixel` against f7bc574 on 2026-12-07.
 
-## Done
 
 ### [ios] Sync channel on the backend that clients run against
 - File(s): branch `claude/pensive-chandrasekhar-9b750c` (commit e71ff7a, `backend/src/channels/sync/`)

@@ -93,7 +93,7 @@ private fun WerkRoot(c: AppContainer) {
         val state by vm.state.collectAsStateWithLifecycle()
         Scaffold { pad ->
             androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
-                SignInScreen(state, vm::onPhoneChange, vm::onCodeChange, vm::requestCode, vm::verify, vm::changeNumber, vm::onRoleChange)
+                SignInScreen(state, vm::onPhoneChange, vm::onCodeChange, vm::requestCode, vm::verify, vm::changeNumber, vm::onRoleChange, vm::onInviteCodeChange)
             }
         }
         return

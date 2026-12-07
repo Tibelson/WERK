@@ -23,6 +23,8 @@ data class SignInUiState(
     val devCode: String? = null,
     /** worker | poster | agent. Set on first sign-up only; the server ignores it afterwards. */
     val role: String = "worker",
+    /** Agent sign-up only (docs/android.md §6). Checked online once; the role is then kept in the session. */
+    val inviteCode: String = "",
     val isLoading: Boolean = false,
     @StringRes val error: Int? = null,
 ) {
@@ -39,8 +41,9 @@ class SignInViewModel(
 
     fun onPhoneChange(v: String) = _state.update { it.copy(phoneInput = v.take(16), error = null) }
     fun onCodeChange(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(6), error = null) }
-    fun changeNumber() = _state.update { SignInUiState(phoneInput = it.phoneInput, role = it.role) }
-    fun onRoleChange(role: String) = _state.update { it.copy(role = role) }
+    fun changeNumber() = _state.update { SignInUiState(phoneInput = it.phoneInput, role = it.role, inviteCode = it.inviteCode) }
+    fun onRoleChange(role: String) = _state.update { it.copy(role = role, error = null) }
+    fun onInviteCodeChange(v: String) = _state.update { it.copy(inviteCode = v.take(64), error = null) }
 
     fun requestCode() {
         val phone = normalizeGhanaPhone(_state.value.phoneInput)
@@ -58,7 +61,7 @@ class SignInViewModel(
         val phone = s.phone ?: return
         if (s.code.length != 6) return _state.update { it.copy(error = R.string.signin_code_invalid) }
         run {
-            repo.signIn(phone, s.code, s.role)
+            repo.signIn(phone, s.code, s.role, s.inviteCode.takeIf { s.role == "agent" })
             // The screen comes back after sign-out; start it fresh, not on the last person's code step.
             _state.value = SignInUiState()
         }
@@ -77,6 +80,9 @@ class SignInViewModel(
                     "OTP_EXPIRED" -> R.string.signin_code_expired
                     "RATE_LIMITED" -> R.string.signin_rate_limited
                     "VALIDATION_FAILED" -> R.string.signin_phone_invalid
+                    // Wrong or missing agent invite code. The OTP is not used up, so the
+                    // person fixes the code and taps Sign in again with the same OTP.
+                    "NOT_ALLOWED" -> R.string.signin_invite_wrong
                     else -> R.string.error_generic
                 }
             }

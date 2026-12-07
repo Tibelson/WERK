@@ -30,6 +30,9 @@
     <string name="signin_role_worker">Find work</string>
     <string name="signin_role_poster">Hire help (post jobs)</string>
     <string name="signin_role_agent">Register workers (agent)</string>
+    <string name="signin_invite_label">Agent invite code</string>
+    <string name="signin_invite_hint">From your WERK coordinator. Needed once, when you first sign up.</string>
+    <string name="signin_invite_wrong">That agent invite code is not right. Ask your WERK coordinator.</string>
     <string name="signin_role_note">Used when you first sign up. Returning users keep their role.</string>
     <string name="signin_code_label">6-digit code</string>
     <string name="signin_code_sent">We sent a code by SMS to %1$s.</string>
