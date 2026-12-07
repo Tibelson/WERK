@@ -102,7 +102,11 @@ struct SignInView: View {
                     }
                 }
             }
-            .onAppear { focused = true }
+            // Focus the code field when that step appears, so SMS-code autofill is
+            // offered at once. The phone step is NOT pre-focused: a user's first tap
+            // on an already-focused field opens the Select/AutoFill edit menu, and
+            // their next tap (on Send code) only closes it — the "first tap" bug.
+            .onChange(of: model.step) { _, step in focused = (step == .code) }
         }
     }
 
