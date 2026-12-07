@@ -197,48 +197,75 @@ npm run api:proxy            # prism PROXY on 4020 (validates the backend)
 | `POST .../applications` and `.../ratings` returned **raw database rows**, sending `message: null` where the contract promises a string | Both routed through serializers; a `rating` serializer was added |
 | An e2e assertion scoped to the table passed on desktop and failed on a phone | Assertions filter to what is **visible**, since both views are in the DOM |
 
-## Stage 5 — Android 🟡 worker journey done
+## Stage 5 — Android ✅ MVP scope (worker, poster, agent)
 
 Primary client in `android/`. Kotlin 2.2 + Compose + Material 3, minSdk 24, target/compile 36,
 AGP 8.13, Gradle wrapper 8.14.3. Room is the source of truth; a WorkManager outbox pushes to
-`POST /v1/sync` and pulls `GET /v1/sync/changes` with the opaque cursor.
+`POST /v1/sync` and pulls `GET /v1/sync/changes` with the opaque cursor. The bottom navigation
+follows the role chosen at sign-up: worker *Jobs · My work · Profile*, poster *My jobs ·
+Agreements · Profile*, agent *Workers · Profile*.
 
 ```bash
 cd android
 ./gradlew assembleDebug testDebugUnitTest            # ANDROID_HOME=~/Library/Android/sdk
 ./gradlew installDebug                               # API defaults to http://10.0.2.2:3001
 ./gradlew installDebug -Pwerk.apiBaseUrl=http://10.0.2.2:4010   # prism mock instead
+./gradlew installDebug -Pwerk.fakePushToken=true     # fake push token to exercise /v1/me/devices
 ```
 
 | Piece | State |
 |---|---|
-| Phone → OTP sign-in, `dev_code` behind a DEV banner (debug builds only) | ✅ |
+| Phone → OTP sign-in, `dev_code` behind a DEV banner (debug only); role picked at first sign-up | ✅ |
 | Jobs list (`fields=compact`, no images), job detail, apply | ✅ |
-| My work: Applied · Upcoming · Completed tabs | ✅ |
-| Agreement card: call poster, location, confirm done, paid / not paid, report | ✅ built; ⬜ not yet exercised end to end (needs a poster to accept on the emulator) |
-| Offline: Room + outbox in one transaction, `Pending sync` until a server result, rejected ops keep their reason | ✅ |
-| Offline banner "Last updated 10:42 · Offline", Snackbar on sync results | ✅ |
-| Unit tests: sync engine (mandatory test 3 client half, lost-response replay, independent rejection, cursor paging), ViewModels, money/phone | ✅ 10 passing |
-| Release APK (R8 + resource shrinking) | ✅ 1.7 MB (budget 10 MB) |
-| Post a job, applicants, verification, agent mode, alerts/FCM, SMS Retriever, Baseline Profile | ⬜ not started |
+| My work: Applied · Upcoming · Completed; agreement card: call, location, confirm done, paid / not paid, report | ✅ exercised end to end |
+| Rating 1–5 + comment through the `RATE` op, shown only when `can_rate`; `ALREADY_RATED` clears quietly | ✅ |
+| Profile: view + edit (`PATCH /v1/me` with only the changed fields), cached in Room (`me` table) | ✅ |
+| ID verification: Ghana Card / voter / passport, consent checkbox, camera (`TakePicture` + FileProvider, no CAMERA permission) or photo picker, JPEG stepped down to ≤ 150 KB, tier badge from `GET /v1/me` | ✅ |
+| Poster: post a job (4-step wizard, draft saved after every step), My jobs, applicants, accept / reject online with one `Idempotency-Key` per action reused on retry, `SLOTS_FULL` explained | ✅ |
+| Poster agreement actions: confirm done, mark paid, rate, report | ✅ |
+| Agent: register a worker offline (`REGISTER_WORKER`; name, phone, area, 1–5 categories, consent), list from `GET /v1/agent/workers` with pending/active, "N registrations waiting to sync", `PHONE_TAKEN` / `CONSENT_REQUIRED` / `NOT_ALLOWED` on the row | ✅ |
+| Push: `PUT /v1/me/devices` after sign-in and on start, `DELETE` before sign-out; FCM behind `PushTokenProvider`, no-op without `google-services.json` | ✅ (no Firebase SDK) |
+| Offline: Room + outbox in one transaction, `Pending sync` until a server result, rejected ops keep their reason; Room migrations 1→4, never destructive | ✅ |
+| Unit tests: sync engine, `REGISTER_WORKER` op (payload, PHONE_TAKEN, consent, lost-response replay, phone leaves the outbox), every ViewModel, JPEG budget, money parse, device registrar | ✅ 36 passing |
+| Release APK (R8 + resource shrinking) | ✅ 1.98 MB (budget 10 MB) |
+| SMS Retriever, Baseline Profile, Keystore-backed tokens, real FCM, agent invite code | ⬜ open |
 
-**Verified on the `werk_pixel` emulator against the local backend** (2026-12-07): sign-in →
-browse → airplane mode → apply (shows *Pending sync*) → `am kill` → airplane mode off →
-WorkManager relaunched the process and synced → exactly one `applications` row, id = the
-client UUID, channel `android`; the app then showed *Sent · waiting for the poster*.
-Also checked at 200% font scale.
+**Verified on the `werk_pixel` emulator** (2026-12-07):
+- *Against `main`'s backend on :3001:* worker applies → poster accepts (curl) → worker confirms
+  done → poster confirms and marks paid → worker "I was paid" → report → rate 4★ (row in
+  `ratings`). Poster signs up in the app → posts a job in the wizard (GHS 120.50 stored as
+  `12050`) → two workers apply → accept one, reject one (places left 2 → 1) → poster confirms,
+  marks paid → worker confirms → poster rates 5★. Release build: sign-in, and a job draft that
+  survives a force-stop.
+- *Against the backend branch with the new endpoints* (`claude/pensive-chandrasekhar-9b750c`
+  at d0fc992, run on :3005 with its own `werk_android` database, because `main` did not have
+  them yet): agent registers a worker **in airplane mode** → app killed → network back → the
+  user exists with `created_via = agent` and the row shows *Waiting for the worker to confirm*;
+  a second registration with a taken number shows *that number already has a WERK account*.
+  Profile edit (area, category, bio) round-trips. ID verification: a 4000×2600 photo was sent
+  as 68 KB, stored with a 64-char hash and an image key, and the badge became *ID submitted*.
+  The fake push token was registered on sign-in and removed on sign-out. Jobs a poster created
+  elsewhere appear in *My jobs* because synced jobs carry `poster.id`.
 
 Notes
-- The emulator run used a sync-capable backend on port 3002 because `main` lacked `/v1/sync`
-  at the time. `main` now has it, so the default 3001 works.
+- Until that backend branch merges, `main`'s :3001 returns 404 for `PATCH /v1/me`,
+  `/v1/me/devices` and `/v1/agent/workers`, rejects `REGISTER_WORKER` with `NOT_ALLOWED`, and
+  does not parse multipart `/v1/verifications`. The app degrades: profile edit shows an error,
+  push calls are skipped, agent rows show *Not registered*.
+- *My jobs* is the `jobs` rows whose `posterId` is the user: set from `poster.id` on a synced or
+  detail job, and locally right after posting.
+- Posting, accept and reject are online only (they are not sync ops); the post draft keeps the
+  form offline. Agent registration keeps only the masked phone in Room; the full number is in
+  the outbox payload until the server answers, then the op is deleted.
 - A *force-stop* (Settings → Force stop) parks WorkManager until the app is opened again — that
   is Android policy; the outbox survives and syncs on next launch.
 - Tokens are in app-private SharedPreferences; moving them to Keystore-backed storage is open.
 - `ExistingWorkPolicy.APPEND_OR_REPLACE` instead of docs' `KEEP`, so an op queued while a sync is
   running still gets its own run.
-- Dependencies (each justified): OkHttp + kotlinx.serialization (no Retrofit for 6 calls), Room,
+- Dependencies (each justified): OkHttp + kotlinx.serialization (no Retrofit), Room,
   WorkManager, Navigation-Compose, material-icons-core, desugar_jdk_libs (`java.time` on API 24).
-  No Hilt (manual DI in `AppContainer`), no Coil (no images yet).
+  No Hilt (manual DI in `AppContainer`), no Coil (no images in lists), no Firebase, no CameraX
+  (the system camera app and photo picker do the capture), platform `ExifInterface`.
 
 ## Stage 6 — iOS 🟡 worker journey done
 

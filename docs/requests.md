@@ -13,6 +13,12 @@ Format:
 
 ## Open
 
+### [android] Gate the agent role behind an invite code
+- File(s): openapi.yaml (`/v1/auth/otp/verify` body), modules/identity
+- Change: an `invite_code` on first sign-up when `role` is `agent` (docs/android.md §6: "unlocked by an agent invite code verified online once"), rejected with `NOT_ALLOWED` if missing or wrong
+- Why: today anyone can sign up as an agent and register workers in other people's names; the SMS confirmation step limits the harm but does not stop it
+- Stub used meanwhile: the Android sign-in offers "Register workers (agent)" with no code; the server's role check is the only gate
+
 ## Done
 
 ### [ios] Sync channel on the backend that clients run against
