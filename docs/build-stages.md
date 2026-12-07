@@ -94,7 +94,7 @@ npm run api:lint     # must stay at 0 warnings
 npm run api:types    # regenerate after every contract change
 ```
 
-## Stage 2 — Web against the mock
+## Stage 2 — Web against the mock ✅ done
 
 - `npm run api:types` generates `web/src/lib/api/schema.d.ts`; the client is
   `openapi-fetch` on top of it. No hand-written fetch types (`rules/web.md`).
@@ -104,6 +104,17 @@ npm run api:types    # regenerate after every contract change
 
 **Done when:** the Playwright flow passes against the mock, first-load JS
 is under 200 KB, and `typecheck` + `lint` + `test` are green.
+
+Met on 2026-12-07: 36 Playwright tests pass on the desktop and phone projects
+(`e2e/poster-flow.spec.ts`, `e2e/admin-flow.spec.ts`), 44 Vitest tests pass,
+and first-load JS is 139–148 KB compressed on every route (measured over the
+wire in Chromium against `next start`; heaviest is `/jobs`).
+
+> The mock must serve **this checkout's** `openapi.yaml`. A prism started from
+> an older checkout answers `PATCH /v1/me` with 405. `NEXT_PUBLIC_API_BASE_URL`
+> is inlined at build time, so build against the mock you test with:
+> `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:4010 npm run build -w web`, then
+> `npm run web:e2e` (set `E2E_API_BASE_URL` for another port).
 
 ## Stage 3 — Backend 🟡 mostly done
 
@@ -196,6 +207,37 @@ npm run api:proxy            # prism PROXY on 4020 (validates the backend)
 | Web sign-in created a **worker**, so the first `POST /jobs` returned 403 | The poster dashboard now signs up as `poster`; `role` is honoured on first sign-up only |
 | `POST .../applications` and `.../ratings` returned **raw database rows**, sending `message: null` where the contract promises a string | Both routed through serializers; a `rating` serializer was added |
 | An e2e assertion scoped to the table passed on desktop and failed on a phone | Assertions filter to what is **visible**, since both views are in the DOM |
+
+### Web MVP (research.md §5, §10) ✅
+| Piece | State |
+|---|---|
+| Poster: sign in, post a job, my jobs, applicants, accept / decline, agreement, confirm done, mark paid | ✅ (Stages 2 and 4) |
+| Poster profile `/profile`: phone, tier, rating, jobs done; edit name and area via `PATCH /v1/me` (only changed fields sent) | ✅ |
+| Rate the worker on the agreement page once both sides confirmed (`can_rate`); radio-button stars, idempotency key minted once per page render | ✅ |
+| "Load more" on jobs, applicants and both admin queues, by `next_cursor`; rows de-duplicated, stops if a page adds nothing, count announced to screen readers | ✅ |
+| Admin ID queue: Pending / Approved / Rejected tabs, approve, reject with a reason the person sees, ID photo only on click through the signed-URL endpoint | ✅ web; ⬜ backend image route missing (`docs/requests.md`) |
+| Admin report queue: Open / Resolved tabs, resolve with a written decision | ✅ |
+| Admins land on `/admin/verifications` after sign-in (from `user.role` in the verify response; the server still checks the role on every admin call) | ✅ |
+
+**Verified against the real backend** (`e2e/admin-live.spec.ts`, desktop and phone):
+a worker submits an ID and reports a no-show on a real agreement; a fresh
+sign-up is promoted with `UPDATE users SET role = 'admin'`; that admin signs in
+through the UI, approves the ID (worker's tier becomes `id_verified`, an
+`audit_log` row exists) and resolves the report (`has_open_report` goes false).
+
+```bash
+npm run be:dev                                                     # backend on :3001
+cd web && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3001 npx next dev -p 3000
+LIVE_APP_URL=http://localhost:3000 npx playwright test e2e/admin-live.spec.ts
+```
+
+Found on the way:
+| What | Fix |
+|---|---|
+| After the last decision, the refreshed queue replaced the row with "Nothing waiting" and the admin never saw the confirmation | The list stays mounted and owns its empty state; decided rows keep their outcome until the next visit |
+| Under `next dev`, pages opened as `127.0.0.1` never hydrate (dev assets are refused to that origin), so every form posted natively | Live tests use `localhost` |
+| The phone project's job-list check looked for a table row, which is hidden on a phone | It takes whichever of row or card is visible |
+| `GET /v1/admin/verifications/{id}/image` is in the contract but not in the backend, and `POST /v1/verifications` takes `image_key` instead of the multipart upload | Recorded in `docs/requests.md`; the photo button is covered against the mock |
 
 ## Stage 5 — Android 🟡 worker journey done
 
