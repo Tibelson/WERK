@@ -254,6 +254,7 @@ Regenerate with `cd ios && xcodegen` after adding or moving files.
 | Live run against the backend with the sync channel | sign-in → browse → offline apply → reconnect: **one** server application (`channel: ios`, id = op UUID, one `sync_ops` row) → poster accepts → agreement pulled → Confirm Job Done synced |
 | Live poster run (real backend :3001) | new number signs in as "Get help" → posts a job (GHS 95.50 / shift) → a worker applies → "1 applicant waiting" + New applicant alert → swipe Accept (one `ACCEPT` row in `sync_ops` under the app's key, one agreement) → Confirm Job Done → Rate the Worker (4★, `RATE` op) → Mark as paid; job shows Filled |
 | Live worker run (real backend :3001) | Filter sheet (Adum, from GHS 60) narrows the list; Alerts shows You got the job / Poster confirmed / Marked as paid and opens the agreement; Rate the Poster (5★) |
+| ID upload against the backend at `claude/pensive-chandrasekhar-9b750c` (d0fc992) | consent → Ghana Card → 7 MB photo sent as 142 KB multipart → 202, `verifications` row with hashed number + image, tier `id_submitted`; no raw ID number or phone in the server log |
 | Against the backend at `claude/pensive-chandrasekhar-9b750c` (11b7b3c, :3004, seeded) | seeded worker Yaw shows name, area, kinds of work and bio from `GET /v1/me`; an area edit is saved through `PATCH /v1/me` (checked in Postgres, then restored); no `PUT /v1/me/devices` without an APNs token, as designed |
 | Against prism (current contract, :4011) | `PATCH /v1/me` (edit name + categories) and multipart `POST /v1/verifications` both pass prism's request validation; a 6016×6016, 7 MB photo leaves the phone as a 142 KB JPEG; tier shows "ID under review" |
 
@@ -369,12 +370,11 @@ lockup with no movement, then cross-fades.
 | Sign-out dialog stopped appearing once Profile gained two sheets | Dialog attached to the Sign Out section |
 | At the largest accessibility size the alert title wrapped a few letters per line beside the "New" capsule | Rows stack vertically at accessibility sizes (`AnyLayout`) |
 
-### Waiting on the backend (in `docs/requests.md`)
-`POST /v1/verifications` must parse multipart; `GET /v1/me` should return
-`categories` and `bio`; sync-pulled jobs should carry `poster.id`; `can_rate`
-should be false after this user rated. `PATCH /v1/me`, `/v1/me/devices` and
-the `GET /v1/me` fields are on `claude/pensive-chandrasekhar-9b750c`, not yet
-on main.
+### Waiting on the backend reaching main
+Everything iOS asked for in `docs/requests.md` (multipart verifications,
+`categories`/`bio` on `GET /v1/me`, `poster.id` on pulled jobs, `can_rate`
+after rating) plus `PATCH /v1/me` and `/v1/me/devices` is done on
+`claude/pensive-chandrasekhar-9b750c` (d0fc992), not yet on main.
 
 ### Not built yet
 `BGAppRefreshTask`/push-triggered refresh, Low Data Mode page size, USSD
