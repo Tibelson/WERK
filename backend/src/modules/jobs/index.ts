@@ -31,4 +31,11 @@ export {
   listApplicationsForWorker,
   listAgreementsForUser,
   countAccepted,
+  // Change feed for GET /v1/sync/changes.
+  listJobsChanged,
+  listApplicationsChanged,
+  listAgreementsChanged,
+  listAgreementIdsForUser,
+  type FeedPosition,
+  type WithPosition,
 } from './repo.ts';

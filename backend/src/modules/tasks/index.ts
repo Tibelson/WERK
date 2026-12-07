@@ -114,4 +114,6 @@ export {
   ensureCompletion,
   setPaymentTimestamp,
   findReport as getReport,
+  listCompletionsChanged,
+  type CompletionFeedPosition,
 } from './repo.ts';

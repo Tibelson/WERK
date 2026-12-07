@@ -212,3 +212,103 @@ export async function findAgreementByApplication(
   );
   return rows[0] ?? null;
 }
+
+// ───────────────────────── change feed (sync pull) ─────────────────────────
+
+/**
+ * A keyset position in a change feed: the row's `updated_at` as Postgres text
+ * (microsecond precision — a JS Date truncates to milliseconds and would skip
+ * or repeat rows sharing a millisecond) plus the id as a tie-breaker.
+ */
+export type FeedPosition = { t: string; id: string };
+
+/** Each row carries its own feed position so the caller can build the next cursor. */
+export type WithPosition<T> = T & { feed_t: string };
+
+const FEED_T = `to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS feed_t`;
+
+/** `(updated_at, id) > position`, appending the values to `vals`. */
+function afterPosition(pos: FeedPosition | null, vals: unknown[]): string {
+  if (!pos) return 'TRUE';
+  vals.push(pos.t, pos.id);
+  return `(updated_at, id) > ($${vals.length - 1}::timestamptz, $${vals.length}::uuid)`;
+}
+
+/**
+ * Jobs a user's device should hold, changed after `pos`.
+ *
+ * First pull (no position): open jobs plus the user's own and applied-to jobs.
+ * Later pulls: every changed job, so a job filled or cancelled while the device
+ * was offline reaches it and drops out of the local "open" list.
+ */
+export async function listJobsChanged(
+  tx: Tx,
+  userId: string,
+  pos: FeedPosition | null,
+  limit: number,
+): Promise<WithPosition<Job>[]> {
+  // Bind userId only when the query uses it: an unreferenced parameter has no
+  // inferable type and Postgres rejects the statement.
+  const vals: unknown[] = pos ? [] : [userId];
+  const scope = pos
+    ? 'TRUE'
+    : `(status = 'open' OR poster_id = $1
+        OR id IN (SELECT job_id FROM applications WHERE worker_id = $1))`;
+  const where = afterPosition(pos, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<WithPosition<Job>>(
+    `SELECT *, ${FEED_T} FROM jobs
+     WHERE ${scope} AND ${where}
+     ORDER BY updated_at, id LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
+}
+
+/** Applications the user made, or that were made to the user's jobs, changed after `pos`. */
+export async function listApplicationsChanged(
+  tx: Tx,
+  userId: string,
+  pos: FeedPosition | null,
+  limit: number,
+): Promise<WithPosition<Application>[]> {
+  const vals: unknown[] = [userId];
+  const where = afterPosition(pos, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<WithPosition<Application>>(
+    `SELECT *, ${FEED_T} FROM applications
+     WHERE (worker_id = $1 OR job_id IN (SELECT id FROM jobs WHERE poster_id = $1))
+       AND ${where}
+     ORDER BY updated_at, id LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
+}
+
+/** Agreements the user is a party to, changed after `pos`. */
+export async function listAgreementsChanged(
+  tx: Tx,
+  userId: string,
+  pos: FeedPosition | null,
+  limit: number,
+): Promise<WithPosition<Agreement>[]> {
+  const vals: unknown[] = [userId];
+  const where = afterPosition(pos, vals);
+  vals.push(limit);
+  const { rows } = await tx.query<WithPosition<Agreement>>(
+    `SELECT *, ${FEED_T} FROM agreements
+     WHERE (worker_id = $1 OR poster_id = $1) AND ${where}
+     ORDER BY updated_at, id LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
+}
+
+/** Ids of every agreement the user is a party to. */
+export async function listAgreementIdsForUser(tx: Tx, userId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ id: string }>(
+    'SELECT id FROM agreements WHERE worker_id = $1 OR poster_id = $1',
+    [userId],
+  );
+  return rows.map((r) => r.id);
+}

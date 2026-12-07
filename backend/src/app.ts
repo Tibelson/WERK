@@ -3,6 +3,7 @@ import type { Providers } from './platform/providers/index.ts';
 import { createFakeProviders } from './platform/providers/fakes.ts';
 import { requestId, accessLog, errorHandler } from './channels/http/middleware.ts';
 import { createRoutes } from './channels/http/routes.ts';
+import { createSyncRoutes } from './channels/sync/routes.ts';
 
 /**
  * Builds the application without starting a listener, so tests can drive it
@@ -23,6 +24,7 @@ export function createApp(providers: Providers = createFakeProviders()): Express
   // Everything is versioned under /v1, matching openapi.yaml exactly so the
   // mock and the real backend expose identical URLs.
   app.use('/v1', createRoutes(providers));
+  app.use('/v1', createSyncRoutes());
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No such endpoint.' } });

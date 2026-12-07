@@ -108,12 +108,12 @@ is under 200 KB, and `typecheck` + `lint` + `test` are green.
 ## Stage 3 — Backend 🟡 mostly done
 
 Modular monolith per ADR-001. Five modules, each owning its tables, behind an
-Express 5 HTTP channel. 30 tests pass against real PostgreSQL.
+Express 5 HTTP channel plus the sync channel. 37 tests pass against real PostgreSQL.
 
 | Check | Result |
 |---|---|
-| `npm run be:test` | **30 passing** (real Postgres, fake providers) |
-| `npm run be:boundaries` | 0 violations, 40 modules cruised |
+| `npm run be:test` | **37 passing** (real Postgres, fake providers) |
+| `npm run be:boundaries` | 0 violations, 43 modules cruised |
 | `typecheck` | clean |
 | Server boots, `/health` | ok on :3001 |
 
@@ -141,11 +141,27 @@ Both critical guarantees were verified **by breaking them**, not just by
 passing: removing `FOR UPDATE` lets 4 workers into 3 slots, and a planted
 cross-module import is caught as an error by the boundary rule.
 
+### Sync channel ✅ (`backend/src/channels/sync/`)
+- **`POST /v1/sync`**: each op runs in its own transaction under its own
+  idempotency key and calls the same module use case as its HTTP route.
+  A replay returns the stored result; a malformed payload is rejected with
+  `VALIDATION_FAILED`; a genuine fault fails the batch with 500 so the client
+  keeps every op and the retry replays the ones that already committed.
+  Op payload shapes are documented on `SyncOp.payload` in `openapi.yaml`.
+- **`GET /v1/sync/changes`**: an opaque base64url cursor holding one keyset
+  position `(updated_at, id)` per feed (jobs, applications, agreements,
+  completions). Completion changes arrive as their agreement, since the
+  contract nests completion inside `Agreement`. Opening or resolving a report
+  bumps the completion row so "on hold" reaches the phone.
+- `REGISTER_WORKER` is rejected with `NOT_ALLOWED` until an identity use case
+  for agent registration exists (Stage 7).
+- Known limit: `updated_at = now()` is the transaction start time, so a
+  transaction that commits after a later one can land behind a cursor already
+  handed out. Rare at this scale; the fix (a commit-ordered sequence column)
+  is a migration if it shows up.
+
 ### Still open in Stage 3
-- **`POST /v1/sync` and `GET /v1/sync/changes`** — the batch channel the mobile
-  clients need. The idempotency machinery underneath it is built and tested;
-  the channel itself is not.
-- **`infra/seed/`** — seed data for the demo, referenced by `rules/testing.md`.
+- **`infra/seed/`**: seed data for the demo, referenced by `rules/testing.md`.
 - Cursor pagination on the list endpoints returns a single page.
 
 ```bash
@@ -185,7 +201,7 @@ npm run api:proxy            # prism PROXY on 4020 (validates the backend)
 
 Primary client. Kotlin + Compose, Room as source of truth, WorkManager outbox.
 Codes against the mock at `http://10.0.2.2:4010` until endpoints are live.
-**Needs the Android SDK installed — `adb` is currently missing on this machine.**
+SDK at `~/Library/Android/sdk`; emulator AVD `werk_pixel` (Android 36, x86_64).
 
 ## Stage 6 — iOS
 
@@ -204,8 +220,8 @@ against the script in `architecture.md` §16.
 | Tool | Stage needed | State |
 |---|---|---|
 | Node, npm, Docker, Postgres, Redis | 0–4 | ✅ ready |
-| Xcode 26.3, Swift 6.2.4 | 6 | ✅ ready |
+| Xcode 26.3, Swift 6.2.4, iOS 26.3 simulator | 6 | ✅ ready (newest Xcode this Intel Mac on macOS 15 can run) |
 | JDK 21 | 5 | ✅ ready |
-| **Android SDK / `adb`** | 5 | ❌ **missing** — install Android Studio |
+| Android Studio, SDK 36, build-tools 36, `adb`, emulator (`werk_pixel`) | 5 | ✅ ready (`~/Library/Android/sdk`; add `ANDROID_HOME` to your shell) |
 | Paid Apple Developer account | 6 (push, TestFlight) | ❓ unconfirmed — see `apple.md` §2 |
 | USSD aggregator sandbox credentials | 7 | ❓ not yet requested |

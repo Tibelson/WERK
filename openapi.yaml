@@ -1439,7 +1439,15 @@ components:
             server never uses a client clock for ordering.
         payload:
           type: object
-          description: Shape depends on `type`.
+          description: |
+            Shape depends on `type`. A payload that does not match is rejected
+            with `VALIDATION_FAILED` (it can never succeed, so clear it).
+            - `APPLY`: `{ job_id, message?, channel?: android|ios|agent }` — the op `id` becomes the application id
+            - `COMPLETE`: `{ agreement_id }`
+            - `PAID`: `{ agreement_id, declaration: marked_paid|confirmed_received|not_received }`
+            - `REPORT`: `{ agreement_id, type: no_show|not_paid|unsafe|other, details? }` — the op `id` becomes the report id
+            - `RATE`: `{ agreement_id, stars: 1-5, comment? }`
+            - `REGISTER_WORKER`: not available yet; rejected with `NOT_ALLOWED`
           additionalProperties: true
 
     SyncResult:

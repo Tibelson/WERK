@@ -90,7 +90,19 @@ export async function insertReport(
      RETURNING *`,
     [r.id, r.agreement_id, r.reporter_id, r.type, r.details ?? null],
   );
+  await touchCompletion(tx, r.agreement_id);
   return rows[0]!;
+}
+
+/**
+ * Bump the completion's `updated_at`.
+ *
+ * `has_open_report` is derived from `reports`, but devices learn about changes
+ * through the completions feed — so opening or resolving a report has to move
+ * the completion row too, or the "on hold" state never reaches a phone.
+ */
+async function touchCompletion(tx: Tx, agreementId: string): Promise<void> {
+  await tx.query('UPDATE completions SET updated_at = now() WHERE agreement_id = $1', [agreementId]);
 }
 
 export async function findReport(tx: Tx, id: string): Promise<Report | null> {
@@ -153,5 +165,39 @@ export async function resolveReportRow(
      WHERE id = $1 RETURNING *`,
     [id, resolution, resolvedBy],
   );
+  await touchCompletion(tx, rows[0]!.agreement_id);
   return rows[0]!;
+}
+
+/** Keyset position in the completions change feed; `id` is the agreement id. */
+export type CompletionFeedPosition = { t: string; id: string };
+
+/**
+ * Completions for the given agreements, changed after `pos`.
+ *
+ * The caller passes the agreement ids (from the jobs module), because this
+ * module may not read the agreements table to work out who is a party.
+ */
+export async function listCompletionsChanged(
+  tx: Tx,
+  agreementIds: string[],
+  pos: CompletionFeedPosition | null,
+  limit: number,
+): Promise<(Completion & { feed_t: string })[]> {
+  if (agreementIds.length === 0) return [];
+  const vals: unknown[] = [agreementIds];
+  let where = 'TRUE';
+  if (pos) {
+    vals.push(pos.t, pos.id);
+    where = '(updated_at, agreement_id) > ($2::timestamptz, $3::uuid)';
+  }
+  vals.push(limit);
+  const { rows } = await tx.query<Completion & { feed_t: string }>(
+    `SELECT *, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS feed_t
+     FROM completions
+     WHERE agreement_id = ANY($1::uuid[]) AND ${where}
+     ORDER BY updated_at, agreement_id LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
 }
