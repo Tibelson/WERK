@@ -10,8 +10,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** The sync half of the API, an interface so [com.werk.core.sync.SyncEngine] is testable on the JVM. */
@@ -69,22 +71,81 @@ class WerkApi(
         return json.decodeFromString(call("GET", url.toString().removePrefix(base)))
     }
 
-    private suspend fun call(method: String, path: String, body: String? = null, auth: Boolean = true): String {
-        val first = execute(method, path, body, if (auth) session.current?.accessToken else null)
+    // ── me ──
+    suspend fun getMe(): MeDto = json.decodeFromString(call("GET", "/v1/me"))
+
+    suspend fun updateMe(update: MeUpdateDto): MeDto =
+        json.decodeFromString(call("PATCH", "/v1/me", json.encodeToString(MeUpdateDto.serializer(), update)))
+
+    suspend fun putDevice(token: String) {
+        call("PUT", "/v1/me/devices", json.encodeToString(DeviceTokenDto.serializer(), DeviceTokenDto("android", token)))
+    }
+
+    suspend fun deleteDevice(token: String) {
+        call("DELETE", "/v1/me/devices", buildJsonObject { put("token", token) }.toString())
+    }
+
+    /** Multipart; the image is already compressed to ~150 KB. The ID number is never logged. */
+    suspend fun submitVerification(idType: String, idNumber: String, jpeg: ByteArray, consent: Boolean): VerificationDto {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("id_type", idType)
+            .addFormDataPart("id_number", idNumber)
+            .addFormDataPart("consent", consent.toString())
+            .addFormDataPart("image", "id.jpg", jpeg.toRequestBody(JPEG))
+            .build()
+        return json.decodeFromString(callBody("POST", "/v1/verifications", body))
+    }
+
+    // ── poster ──
+    suspend fun createJob(job: JobCreateDto): JobDto =
+        json.decodeFromString(call("POST", "/v1/jobs", json.encodeToString(JobCreateDto.serializer(), job)))
+
+    suspend fun listApplicants(jobId: String): ApplicantPage =
+        json.decodeFromString(call("GET", "/v1/jobs/$jobId/applications"))
+
+    suspend fun acceptApplication(applicationId: String, idempotencyKey: String): AgreementDto =
+        json.decodeFromString(
+            call("POST", "/v1/applications/$applicationId/accept", "{}", headers = mapOf(IDEMPOTENCY to idempotencyKey)),
+        )
+
+    suspend fun rejectApplication(applicationId: String, idempotencyKey: String): ApplicationDto =
+        json.decodeFromString(
+            call("POST", "/v1/applications/$applicationId/reject", "{}", headers = mapOf(IDEMPOTENCY to idempotencyKey)),
+        )
+
+    // ── agent ──
+    suspend fun agentWorkers(): RegisteredWorkerPage = json.decodeFromString(call("GET", "/v1/agent/workers"))
+
+    private suspend fun call(
+        method: String,
+        path: String,
+        body: String? = null,
+        auth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+    ): String = callBody(method, path, body?.toRequestBody(JSON), auth, headers)
+
+    private suspend fun callBody(
+        method: String,
+        path: String,
+        body: RequestBody?,
+        auth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
+        val first = execute(method, path, body, if (auth) session.current?.accessToken else null, headers)
         if (first.status != 401 || !auth) return first.unwrap()
         // Access tokens live 15 minutes; rotate once and retry.
         if (!refresh()) {
             session.clear()
             throw ApiException(401, "UNAUTHORIZED", "Please sign in again.")
         }
-        return execute(method, path, body, session.current?.accessToken).unwrap()
+        return execute(method, path, body, session.current?.accessToken, headers).unwrap()
     }
 
     private suspend fun refresh(): Boolean = refreshLock.withLock {
         val s = session.current ?: return false
         val res = execute(
             "POST", "/v1/auth/token/refresh",
-            buildJsonObject { put("refresh_token", s.refreshToken) }.toString(), null,
+            buildJsonObject { put("refresh_token", s.refreshToken) }.toString().toRequestBody(JSON), null,
         )
         if (res.status != 200) return false
         val pair = json.decodeFromString<TokenPair>(res.body)
@@ -100,19 +161,28 @@ class WerkApi(
         throw ApiException(status, err?.code ?: "HTTP_$status", err?.message ?: "")
     }
 
-    private suspend fun execute(method: String, path: String, body: String?, token: String?): Raw =
+    private suspend fun execute(
+        method: String,
+        path: String,
+        body: RequestBody?,
+        token: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): Raw =
         withContext(Dispatchers.IO) {
             val req = Request.Builder()
                 .url(base + path)
                 .header("Accept", "application/json")
                 .apply { if (token != null) header("Authorization", "Bearer $token") }
-                .method(method, body?.toRequestBody(JSON))
+                .apply { headers.forEach { (k, v) -> header(k, v) } }
+                .method(method, body)
                 .build()
             http.newCall(req).execute().use { Raw(it.code, it.body?.string().orEmpty()) }
         }
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        private val JPEG = "image/jpeg".toMediaType()
+        private const val IDEMPOTENCY = "Idempotency-Key"
         val defaultJson = Json {
             ignoreUnknownKeys = true
             explicitNulls = false

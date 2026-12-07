@@ -2,7 +2,9 @@ package com.werk
 
 import android.content.Context
 import com.werk.core.auth.SessionStore
+import com.werk.core.data.DefaultProfileRepository
 import com.werk.core.data.DefaultWerkRepository
+import com.werk.core.data.ProfileRepository
 import com.werk.core.data.WerkRepository
 import com.werk.core.database.WerkDatabase
 import com.werk.core.network.NetworkMonitor
@@ -37,4 +39,6 @@ class AppContainer(context: Context) {
 
     val repository: WerkRepository =
         DefaultWerkRepository(db, api, session, scheduler, onSignedOut = { scheduler.cancelAll() })
+
+    val profile: ProfileRepository = DefaultProfileRepository(db, api, session)
 }

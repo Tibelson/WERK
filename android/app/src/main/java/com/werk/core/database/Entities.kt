@@ -105,3 +105,31 @@ data class OutboxOp(
 
 @Entity(tableName = "sync_meta")
 data class SyncMeta(@PrimaryKey val key: String, val value: String)
+
+/** The signed-in user (GET /v1/me). One row; the profile screen reads it from here. */
+@Entity(tableName = "me")
+data class MeEntity(
+    @PrimaryKey val id: String,
+    val phone: String,
+    val role: String,
+    /** phone | id_submitted | id_verified — changes when an admin acts, so it is refreshed, never trusted from the token. */
+    val verificationTier: String,
+    val name: String? = null,
+    val area: String? = null,
+    /** Comma-separated Category values. */
+    val categories: String = "",
+    val bio: String? = null,
+    val ratingAvg: Double? = null,
+    val jobsCompleted: Int = 0,
+) {
+    val categoryList: List<String> get() = categories.split(',').filter { it.isNotBlank() }
+}
+
+object Tier {
+    const val PHONE = "phone"
+    const val ID_SUBMITTED = "id_submitted"
+    const val ID_VERIFIED = "id_verified"
+}
+
+/** The fixed MVP list (research.md §4, openapi Category). */
+val CATEGORIES = listOf("hospitality", "events", "retail", "cleaning", "moving", "errands", "stocktaking", "other")

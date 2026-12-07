@@ -48,8 +48,11 @@ import com.werk.feature.mywork.MyWorkScreen
 import com.werk.feature.mywork.MyWorkViewModel
 import com.werk.feature.onboarding.SignInScreen
 import com.werk.feature.onboarding.SignInViewModel
+import com.werk.feature.profile.ProfileActions
+import com.werk.feature.profile.ProfileContext
 import com.werk.feature.profile.ProfileScreen
-import com.werk.feature.profile.ProfileUiState
+import com.werk.feature.profile.ProfileViewModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -179,19 +182,35 @@ private fun MainScaffold(c: AppContainer) {
                 )
             }
             composable(Tab.Profile.route) {
-                val s by c.session.session.collectAsStateWithLifecycle()
-                val pending by c.db.outbox().observePendingCount().collectAsStateWithLifecycle(0)
-                val online by c.network.online.collectAsStateWithLifecycle()
-                val last by c.repository.lastUpdated().collectAsStateWithLifecycle(null)
+                val vm: ProfileViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            val ctx = combine(
+                                c.session.session, c.db.outbox().observePendingCount(), c.network.online,
+                                c.repository.lastUpdated(),
+                            ) { s, pending, online, last ->
+                                ProfileContext(s?.phone.orEmpty(), s?.role ?: "worker", pending, online, last)
+                            }
+                            ProfileViewModel(c.profile, ctx, BuildConfig.API_BASE_URL)
+                        }
+                    },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                state.message?.let { msg ->
+                    val text = stringResource(msg)
+                    LaunchedEffect(msg) { snackbar.showSnackbar(text); vm.messageShown() }
+                }
                 val ussd = stringResource(R.string.ussd_code)
                 ProfileScreen(
-                    ProfileUiState(
-                        phone = s?.phone.orEmpty(), role = s?.role ?: "worker", pendingOps = pending,
-                        isOffline = !online, lastUpdated = last, server = BuildConfig.API_BASE_URL,
+                    state,
+                    ProfileActions(
+                        onEdit = vm::startEdit, onChange = vm::onEdit, onToggleCategory = vm::toggleCategory,
+                        onSave = vm::save, onCancel = vm::cancelEdit,
+                        onVerify = { nav.navigate("verify") },
+                        onSyncNow = { c.repository.syncNow(); vm.refresh() },
+                        onUseUssd = { dial("tel:" + Uri.encode(ussd)) },
+                        onSignOut = { scope.launch { c.repository.signOut() } },
                     ),
-                    onSyncNow = { c.repository.syncNow() },
-                    onUseUssd = { dial("tel:" + Uri.encode(ussd)) },
-                    onSignOut = { scope.launch { c.repository.signOut() } },
                 )
             }
         }

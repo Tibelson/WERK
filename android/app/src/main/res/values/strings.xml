@@ -127,4 +127,39 @@
     <string name="sign_out_confirm">Saved jobs are removed from this phone.</string>
     <string name="server">Server: %1$s</string>
     <string name="sync_now">Sync now</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_area">Area</string>
+    <string name="profile_area_hint">For example Adum, Kumasi</string>
+    <string name="profile_categories">Kinds of work</string>
+    <string name="profile_categories_hint">Pick up to 5.</string>
+    <string name="profile_bio">About me</string>
+    <string name="profile_bio_hint">A short line posters will see (280 characters)</string>
+    <string name="profile_not_set">Not set</string>
+    <string name="profile_edit">Edit profile</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_saved">Profile saved ✓</string>
+    <string name="profile_edit_offline">You\'re offline. Connect to save profile changes.</string>
+    <string name="profile_name_required">Enter your name.</string>
+    <string name="profile_rating">Rating</string>
+    <string name="profile_rating_value">%1$.1f of 5 · %2$d jobs completed</string>
+    <string name="profile_rating_none">No ratings yet · %1$d jobs completed</string>
+    <string name="profile_verification">Verification</string>
+    <string name="tier_phone">Phone verified</string>
+    <string name="tier_id_submitted">ID submitted · waiting for review</string>
+    <string name="tier_id_verified">ID verified</string>
+    <string name="verify_my_id">Verify my ID</string>
+    <string name="role_worker">Worker</string>
+    <string name="role_poster">Poster</string>
+    <string name="role_agent">Agent</string>
+    <string name="role_admin">Admin</string>
+
+    <!-- Categories (openapi Category) -->
+    <string name="cat_hospitality">Hospitality</string>
+    <string name="cat_events">Events</string>
+    <string name="cat_retail">Retail</string>
+    <string name="cat_cleaning">Cleaning</string>
+    <string name="cat_moving">Moving</string>
+    <string name="cat_errands">Errands</string>
+    <string name="cat_stocktaking">Stocktaking</string>
+    <string name="cat_other">Other</string>
 </resources>

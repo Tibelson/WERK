@@ -112,3 +112,15 @@ interface MetaDao {
     @Query("DELETE FROM sync_meta")
     suspend fun clear()
 }
+
+@Dao
+interface MeDao {
+    @Query("SELECT * FROM me LIMIT 1")
+    fun observe(): Flow<MeEntity?>
+
+    @Upsert
+    suspend fun upsert(me: MeEntity)
+
+    @Query("DELETE FROM me")
+    suspend fun clear()
+}
