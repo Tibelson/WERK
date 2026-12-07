@@ -40,5 +40,7 @@ class AppContainer(context: Context) {
     val repository: WerkRepository =
         DefaultWerkRepository(db, api, session, scheduler, onSignedOut = { scheduler.cancelAll() })
 
+    val photos = com.werk.core.image.PhotoLoader(app)
+
     val profile: ProfileRepository = DefaultProfileRepository(db, api, session)
 }

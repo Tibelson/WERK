@@ -165,6 +165,28 @@
     <string name="role_agent">Agent</string>
     <string name="role_admin">Admin</string>
 
+    <!-- Verification -->
+    <string name="verify_title">Verify my ID</string>
+    <string name="verify_intro">Posters trust verified workers more. An admin checks your ID, usually within a day.</string>
+    <string name="verify_id_type">ID type</string>
+    <string name="id_ghana_card">Ghana Card</string>
+    <string name="id_voter">Voter ID</string>
+    <string name="id_passport">Passport</string>
+    <string name="verify_id_number">ID number</string>
+    <string name="verify_photo">Photo of the ID</string>
+    <string name="verify_take_photo">Take photo</string>
+    <string name="verify_choose_photo">Choose photo</string>
+    <string name="verify_photo_ready">Photo ready · %1$d KB</string>
+    <string name="verify_photo_failed">Could not read that photo. Try another one.</string>
+    <string name="verify_consent">I agree that WERK may check this ID to verify me. It is stored encrypted and deleted after review.</string>
+    <string name="verify_consent_required">Tick the box to give your consent first.</string>
+    <string name="verify_submit">Send for review</string>
+    <string name="verify_sent">ID sent for review ✓</string>
+    <string name="verify_too_large">That photo is too large. Take it again.</string>
+    <string name="verify_invalid">Check the ID number and try again.</string>
+    <string name="verify_privacy">WERK keeps only a protected fingerprint of your ID number, never the number itself (Data Protection Act 843).</string>
+    <string name="error_network_action">No connection. Connect to the internet and try again.</string>
+
     <!-- Categories (openapi Category) -->
     <string name="cat_hospitality">Hospitality</string>
     <string name="cat_events">Events</string>

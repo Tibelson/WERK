@@ -53,6 +53,10 @@ import com.werk.feature.profile.ProfileContext
 import com.werk.feature.profile.ProfileScreen
 import com.werk.feature.profile.ProfileViewModel
 import kotlinx.coroutines.flow.combine
+import androidx.core.content.FileProvider
+import com.werk.feature.verify.VerifyActions
+import com.werk.feature.verify.VerifyScreen
+import com.werk.feature.verify.VerifyViewModel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -120,7 +124,7 @@ private fun MainScaffold(c: AppContainer) {
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (route?.startsWith("job/") != true) {
+            if (route?.startsWith("job/") != true && route != "verify") {
                 NavigationBar {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
@@ -178,6 +182,29 @@ private fun MainScaffold(c: AppContainer) {
                         onCall = { dial("tel:$it") },
                         onDirections = {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(it))))
+                        },
+                    ),
+                )
+            }
+            composable("verify") {
+                val vm: VerifyViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { VerifyViewModel(c.profile, c.network.online) { c.photos.load(Uri.parse(it)) } }
+                    },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                val sentText = stringResource(R.string.verify_sent)
+                VerifyScreen(
+                    state,
+                    VerifyActions(
+                        onBack = {
+                            if (state.done) scope.launch { snackbar.showSnackbar(sentText) }
+                            nav.popBackStack()
+                        },
+                        onType = vm::onType, onNumber = vm::onNumber, onConsent = vm::onConsent,
+                        onPhoto = vm::onPhoto, onSubmit = vm::submit,
+                        newCaptureUri = {
+                            FileProvider.getUriForFile(context, "${context.packageName}.files", c.photos.newCaptureFile())
                         },
                     ),
                 )
