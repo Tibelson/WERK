@@ -225,10 +225,15 @@ sign-up is promoted with `UPDATE users SET role = 'admin'`; that admin signs in
 through the UI, approves the ID (worker's tier becomes `id_verified`, an
 `audit_log` row exists) and resolves the report (`has_open_report` goes false).
 
+`e2e/web-live.spec.ts` covers the rest against a backend with `PATCH /v1/me`
+and real pagination (verified at Stage 3 commit `11b7b3c`): a poster's profile
+edit persists, and the Approved tab shows 20 server-rendered rows and the next
+20 on "Load more".
+
 ```bash
 npm run be:dev                                                     # backend on :3001
 cd web && NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3001 npx next dev -p 3000
-LIVE_APP_URL=http://localhost:3000 npx playwright test e2e/admin-live.spec.ts
+LIVE_APP_URL=http://localhost:3000 npx playwright test e2e/admin-live.spec.ts e2e/web-live.spec.ts
 ```
 
 Found on the way:
