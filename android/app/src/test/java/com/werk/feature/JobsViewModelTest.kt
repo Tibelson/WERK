@@ -59,9 +59,10 @@ class JobsViewModelTest {
         override suspend fun confirmDone(agreementId: String) {}
         override suspend fun recordPaid(agreementId: String, declaration: String) {}
         override suspend fun report(agreementId: String, type: String, details: String?) {}
+        override suspend fun rate(agreementId: String, stars: Int, comment: String?) {}
         override suspend fun dismissOp(opId: String) {}
         override suspend fun requestOtp(phone: String) = OtpRequestResponse()
-        override suspend fun signIn(phone: String, code: String) {}
+        override suspend fun signIn(phone: String, code: String, role: String) {}
         override suspend fun signOut() {}
     }
 

@@ -21,6 +21,8 @@ data class SignInUiState(
     val phone: String? = null,
     /** Shown only in debug builds, behind the dev banner. */
     val devCode: String? = null,
+    /** worker | poster | agent. Set on first sign-up only; the server ignores it afterwards. */
+    val role: String = "worker",
     val isLoading: Boolean = false,
     @StringRes val error: Int? = null,
 ) {
@@ -37,7 +39,8 @@ class SignInViewModel(
 
     fun onPhoneChange(v: String) = _state.update { it.copy(phoneInput = v.take(16), error = null) }
     fun onCodeChange(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(6), error = null) }
-    fun changeNumber() = _state.update { SignInUiState(phoneInput = it.phoneInput) }
+    fun changeNumber() = _state.update { SignInUiState(phoneInput = it.phoneInput, role = it.role) }
+    fun onRoleChange(role: String) = _state.update { it.copy(role = role) }
 
     fun requestCode() {
         val phone = normalizeGhanaPhone(_state.value.phoneInput)
@@ -54,7 +57,7 @@ class SignInViewModel(
         val s = _state.value
         val phone = s.phone ?: return
         if (s.code.length != 6) return _state.update { it.copy(error = R.string.signin_code_invalid) }
-        run { repo.signIn(phone, s.code) }
+        run { repo.signIn(phone, s.code, s.role) }
     }
 
     private fun run(block: suspend () -> Unit) {

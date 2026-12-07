@@ -26,6 +26,11 @@
     <string name="signin_phone_hint">024 123 4567</string>
     <string name="signin_phone_invalid">Enter a Ghana number, like 024 123 4567.</string>
     <string name="signin_send_code">Send code</string>
+    <string name="signin_role_label">I am here to</string>
+    <string name="signin_role_worker">Find work</string>
+    <string name="signin_role_poster">Hire help (post jobs)</string>
+    <string name="signin_role_agent">Register workers (agent)</string>
+    <string name="signin_role_note">Used when you first sign up. Returning users keep their role.</string>
     <string name="signin_code_label">6-digit code</string>
     <string name="signin_code_sent">We sent a code by SMS to %1$s.</string>
     <string name="signin_verify">Sign in</string>
@@ -106,6 +111,13 @@
     <string name="op_name_paid">payment record</string>
     <string name="op_name_report">report</string>
     <string name="op_name_apply">application</string>
+    <string name="op_name_rate">rating</string>
+    <string name="rate">Rate</string>
+    <string name="rate_title">How did it go?</string>
+    <string name="rate_comment">Comment (optional)</string>
+    <string name="rate_send">Send rating</string>
+    <string name="reason_not_completed">both sides must confirm the work first.</string>
+    <string name="reason_not_allowed">you are not allowed to do that.</string>
     <string name="report_title">Report a problem</string>
     <string name="report_no_show">The poster did not show up</string>
     <string name="report_not_paid">I was not paid</string>
@@ -162,4 +174,8 @@
     <string name="cat_errands">Errands</string>
     <string name="cat_stocktaking">Stocktaking</string>
     <string name="cat_other">Other</string>
+    <plurals name="rate_stars_cd">
+        <item quantity="one">%1$d star</item>
+        <item quantity="other">%1$d stars</item>
+    </plurals>
 </resources>

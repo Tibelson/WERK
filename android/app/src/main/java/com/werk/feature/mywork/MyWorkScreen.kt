@@ -16,7 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -77,6 +80,7 @@ data class MyWorkActions(
     val onRecordPaid: (String, String) -> Unit = { _, _ -> },
     val onReport: (String, String, String?) -> Unit = { _, _, _ -> },
     val onDismiss: (String) -> Unit = {},
+    val onRate: (String, Int, String?) -> Unit = { _, _, _ -> },
     val onCall: (String) -> Unit = {},
     val onDirections: (String) -> Unit = {},
 )
@@ -163,6 +167,7 @@ private fun opName(type: String) = stringResource(
         OpType.COMPLETE -> R.string.op_name_complete
         OpType.PAID -> R.string.op_name_paid
         OpType.REPORT -> R.string.op_name_report
+        OpType.RATE -> R.string.op_name_rate
         else -> R.string.op_name_apply
     },
 )
@@ -172,6 +177,7 @@ private fun opName(type: String) = stringResource(
 private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
     val a = card.agreement
     var reporting by remember { mutableStateOf(false) }
+    var rating by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(a.jobTitle ?: "—", style = MaterialTheme.typography.titleMedium)
@@ -235,6 +241,11 @@ private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
                         Text(stringResource(R.string.not_paid))
                     }
                 }
+                if (card.showRate) {
+                    Button(onClick = { rating = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.rate))
+                    }
+                }
                 if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
                     TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.report_problem))
@@ -242,6 +253,12 @@ private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
                 }
             }
         }
+    }
+    if (rating) {
+        RateDialog(
+            onDismiss = { rating = false },
+            onSend = { stars, comment -> rating = false; actions.onRate(a.id, stars, comment) },
+        )
     }
     if (reporting) {
         ReportDialog(
@@ -287,6 +304,47 @@ private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String?) -> Uni
             }
         },
         confirmButton = { TextButton(onClick = { onSend(selected, details) }) { Text(stringResource(R.string.report_send)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun RateDialog(onDismiss: () -> Unit, onSend: (Int, String?) -> Unit) {
+    var stars by rememberSaveable { mutableIntStateOf(0) }
+    var comment by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rate_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.selectableGroup()) {
+                    for (n in 1..5) {
+                        val cd = pluralStringResource(R.plurals.rate_stars_cd, n, n)
+                        IconButton(
+                            onClick = { stars = n },
+                            modifier = Modifier.selectable(selected = stars == n, role = Role.RadioButton, onClick = { stars = n })
+                                .semantics { contentDescription = cd },
+                        ) {
+                            Icon(
+                                if (n <= stars) Icons.Filled.Star else Icons.Outlined.Star,
+                                contentDescription = null,
+                                tint = if (n <= stars) Warn700 else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (stars > 0) Text(pluralStringResource(R.plurals.rate_stars_cd, stars, stars))
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it.take(500) },
+                    label = { Text(stringResource(R.string.rate_comment)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSend(stars, comment) }, enabled = stars > 0) { Text(stringResource(R.string.rate_send)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

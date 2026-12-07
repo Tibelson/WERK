@@ -74,7 +74,7 @@ private fun WerkRoot(c: AppContainer) {
         val state by vm.state.collectAsStateWithLifecycle()
         Scaffold { pad ->
             androidx.compose.foundation.layout.Box(Modifier.padding(pad)) {
-                SignInScreen(state, vm::onPhoneChange, vm::onCodeChange, vm::requestCode, vm::verify, vm::changeNumber)
+                SignInScreen(state, vm::onPhoneChange, vm::onCodeChange, vm::requestCode, vm::verify, vm::changeNumber, vm::onRoleChange)
             }
         }
         return
@@ -174,6 +174,7 @@ private fun MainScaffold(c: AppContainer) {
                         onRecordPaid = { id, d -> vm.recordPaid(id, d) },
                         onReport = { id, t, d -> vm.report(id, t, d) },
                         onDismiss = { vm.dismiss(it) },
+                        onRate = { id, s, t -> vm.rate(id, s, t) },
                         onCall = { dial("tel:$it") },
                         onDirections = {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(it))))

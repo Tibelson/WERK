@@ -12,7 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,6 +51,7 @@ fun SignInScreen(
     onRequestCode: () -> Unit,
     onVerify: () -> Unit,
     onChangeNumber: () -> Unit,
+    onRoleChange: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         state.devCode?.let { code ->
@@ -78,6 +85,30 @@ fun SignInScreen(
 
             when (state.step) {
                 SignInUiState.Step.PHONE -> {
+                    Column(Modifier.selectableGroup()) {
+                        Text(stringResource(R.string.signin_role_label), style = MaterialTheme.typography.titleSmall)
+                        listOf(
+                            "worker" to R.string.signin_role_worker,
+                            "poster" to R.string.signin_role_poster,
+                            "agent" to R.string.signin_role_agent,
+                        ).forEach { (value, label) ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .selectable(state.role == value, role = Role.RadioButton, onClick = { onRoleChange(value) }),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = state.role == value, onClick = null)
+                                Text(stringResource(label), Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.signin_role_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedTextField(
                         value = state.phoneInput,
                         onValueChange = onPhoneChange,

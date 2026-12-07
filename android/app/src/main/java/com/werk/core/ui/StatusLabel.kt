@@ -52,6 +52,8 @@ fun StatusLine(icon: ImageVector, text: String, color: Color, modifier: Modifier
 fun reasonText(code: String?): String = when (code) {
     "JOB_FILLED", "SLOTS_FULL" -> stringResource(R.string.apply_job_filled)
     "REPORT_OPEN" -> stringResource(R.string.report_open)
+    "NOT_COMPLETED" -> stringResource(R.string.reason_not_completed)
+    "NOT_ALLOWED" -> stringResource(R.string.reason_not_allowed)
     else -> stringResource(R.string.error_generic)
 }
 

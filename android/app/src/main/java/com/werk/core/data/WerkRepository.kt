@@ -45,10 +45,11 @@ interface WerkRepository {
     suspend fun confirmDone(agreementId: String)
     suspend fun recordPaid(agreementId: String, declaration: String)
     suspend fun report(agreementId: String, type: String, details: String?)
+    suspend fun rate(agreementId: String, stars: Int, comment: String?)
     suspend fun dismissOp(opId: String)
 
     suspend fun requestOtp(phone: String): OtpRequestResponse
-    suspend fun signIn(phone: String, code: String)
+    suspend fun signIn(phone: String, code: String, role: String)
     suspend fun signOut()
 }
 
@@ -123,6 +124,14 @@ class DefaultWerkRepository(
         }.toString(),
     )
 
+    override suspend fun rate(agreementId: String, stars: Int, comment: String?) = queue(
+        OpType.RATE, agreementId,
+        buildJsonObject {
+            put("agreement_id", agreementId); put("stars", stars.coerceIn(1, 5))
+            if (!comment.isNullOrBlank()) put("comment", comment.trim().take(500))
+        }.toString(),
+    )
+
     private suspend fun queue(type: String, agreementId: String, payload: String) {
         db.outbox().upsert(OutboxOp(UUID.randomUUID().toString(), type, agreementId, payload, clock()))
         scheduler.syncNow()
@@ -132,8 +141,8 @@ class DefaultWerkRepository(
 
     override suspend fun requestOtp(phone: String) = api.requestOtp(phone)
 
-    override suspend fun signIn(phone: String, code: String) {
-        val pair = api.verifyOtp(phone, code, role = "worker")
+    override suspend fun signIn(phone: String, code: String, role: String) {
+        val pair = api.verifyOtp(phone, code, role = role)
         val user = pair.user
         session.save(
             Session(

@@ -78,6 +78,7 @@ object OpType {
     const val COMPLETE = "COMPLETE"
     const val PAID = "PAID"
     const val REPORT = "REPORT"
+    const val RATE = "RATE"
 }
 
 object OpStatus {
