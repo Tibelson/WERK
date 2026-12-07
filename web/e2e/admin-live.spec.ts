@@ -1,6 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 
 /**
  * The admin queues end to end against the real backend and PostgreSQL.
@@ -14,71 +12,9 @@ import { randomUUID } from 'node:crypto';
  * Skipped unless the stack is up:
  *   npm run be:dev                                    # backend on :3001
  *   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3001 npx next dev -p 3000   # web
- * Override with LIVE_APP_URL / LIVE_API_URL. Postgres is reached through the
- * `werk-postgres` container from infra/docker-compose.yml.
+ * Override with LIVE_APP_URL / LIVE_API_URL (see live-helpers.ts).
  */
-const APP = process.env.LIVE_APP_URL ?? 'http://localhost:3000';
-const API = process.env.LIVE_API_URL ?? 'http://127.0.0.1:3001';
-
-async function stackIsUp(): Promise<boolean> {
-  try {
-    const [api, web] = await Promise.all([fetch(`${API}/health`), fetch(`${APP}/signin`)]);
-    return api.ok && web.ok;
-  } catch {
-    return false;
-  }
-}
-
-function sql(statement: string) {
-  return execFileSync(
-    'docker',
-    ['exec', 'werk-postgres', 'psql', '-U', 'werk', '-d', 'werk', '-tAc', statement],
-    { encoding: 'utf8' },
-  ).trim();
-}
-
-/** A unique Ghana mobile number per run and role (the backend persists users). */
-function phone(prefix: string): string {
-  const n = String(Date.now() % 10_000_000).padStart(7, '0');
-  return `${prefix}${n}`; // e.g. 024 + 7 digits = 10-digit local number
-}
-
-function toE164(local: string): string {
-  return `+233${local.slice(1)}`;
-}
-
-async function call<T>(
-  method: string,
-  path: string,
-  opts: { token?: string; body?: unknown; key?: boolean } = {},
-): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
-      ...(opts.key ? { 'idempotency-key': randomUUID() } : {}),
-    },
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path} → ${res.status} ${text}`);
-  return (text ? JSON.parse(text) : undefined) as T;
-}
-
-async function signUp(local: string, role: 'worker' | 'poster') {
-  const e164 = toE164(local);
-  const req = await call<{ dev_code?: string }>('POST', '/v1/auth/otp/request', {
-    body: { phone: e164 },
-  });
-  if (!req.dev_code) throw new Error('backend did not return dev_code; is it in development?');
-  const tokens = await call<{ access_token: string; user: { id: string } }>(
-    'POST',
-    '/v1/auth/otp/verify',
-    { body: { phone: e164, code: req.dev_code, role } },
-  );
-  return { token: tokens.access_token, id: tokens.user.id };
-}
+import { API, APP, call, phone, promoteToAdmin, signUp, sql, stackIsUp } from './live-helpers';
 
 test('admin approves an ID and resolves a report against the real backend', async ({ page }) => {
   test.skip(!(await stackIsUp()), `needs the backend on ${API} and the web app on ${APP}`);
@@ -128,9 +64,7 @@ test('admin approves an ID and resolves a report against the real backend', asyn
   // ── The admin: a normal sign-up, promoted with SQL. ──
   const adminLocal = phone('054');
   await signUp(adminLocal, 'poster');
-  expect(
-    sql(`UPDATE users SET role = 'admin' WHERE phone = '${toE164(adminLocal)}' RETURNING role`),
-  ).toContain('admin');
+  expect(promoteToAdmin(adminLocal)).toContain('admin');
 
   // Sign in through the web UI; an admin lands on the queue, not on "My jobs".
   await page.goto(`${APP}/signin`);
