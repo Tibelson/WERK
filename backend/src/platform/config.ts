@@ -22,6 +22,10 @@ const schema = z.object({
   AT_SENDER_ID: z.string().optional(),
   // Shared secret the aggregator puts on the callback URL (?key=).
   USSD_CALLBACK_KEY: z.string().min(8).default('dev-ussd-key'),
+  // Agents register other people, so the role is invite-only. Unset in
+  // production means nobody can sign up as an agent; outside production a
+  // demo code applies (see identity.agentInviteCode).
+  AGENT_INVITE_CODE: z.string().min(6).optional(),
   // Encrypted local object storage for ID images (dev/demo).
   STORAGE_DIR: z.string().default('.data/objects'),
   STORAGE_SECRET: z.string().min(16).default('dev-storage-secret-change-me'),

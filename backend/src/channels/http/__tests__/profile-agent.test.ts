@@ -34,7 +34,7 @@ describe('profile, devices and agent registration', () => {
     const otp = await request(app).post('/v1/auth/otp/request').send({ phone: p });
     const res = await request(app)
       .post('/v1/auth/otp/verify')
-      .send({ phone: p, code: otp.body.dev_code, role });
+      .send({ phone: p, code: otp.body.dev_code, role, ...(role === 'agent' ? { invite_code: 'WERK-AGENT-DEMO' } : {}) });
     expect(res.status).toBe(200);
     return { id: res.body.user.id as string, token: res.body.access_token as string, phone: p };
   }
@@ -181,5 +181,23 @@ describe('profile, devices and agent registration', () => {
     expect(second.body.next_cursor).toBeNull();
     const ids = [...first.body.items, ...second.body.items].map((w: { id: string }) => w.id);
     expect(new Set(ids).size).toBe(23);
+  });
+
+  it('makes agent sign-up invite-only, without burning the OTP on a wrong code', async () => {
+    const p = phone();
+    const otp = await request(app).post('/v1/auth/otp/request').send({ phone: p });
+    const verify = (extra: Record<string, unknown>) =>
+      request(app).post('/v1/auth/otp/verify').send({ phone: p, code: otp.body.dev_code, role: 'agent', ...extra });
+
+    const none = await verify({});
+    expect(none.status).toBe(403);
+    expect(none.body.error.code).toBe('NOT_ALLOWED');
+    const wrong = await verify({ invite_code: 'GUESS-1234' });
+    expect(wrong.status).toBe(403);
+
+    // Same OTP still works once the right code is given.
+    const ok = await verify({ invite_code: 'werk-agent-demo' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.user.role).toBe('agent');
   });
 });

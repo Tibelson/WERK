@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { Tx } from '../../platform/db/pool.ts';
 import { config } from '../../platform/config.ts';
@@ -68,7 +68,22 @@ const verifyInput = z.object({
   phone: phoneSchema,
   code: z.string().regex(/^[0-9]{6}$/),
   role: z.enum(['worker', 'poster', 'agent']).optional(),
+  inviteCode: z.string().max(64).optional(),
 });
+
+/** The code that unlocks agent sign-up, or null when agent sign-up is closed. */
+export function agentInviteCode(): string | null {
+  const c = config();
+  return c.AGENT_INVITE_CODE ?? (c.NODE_ENV === 'production' ? null : 'WERK-AGENT-DEMO');
+}
+
+function inviteMatches(given: string | undefined): boolean {
+  const want = agentInviteCode();
+  if (!want || !given) return false;
+  const a = Buffer.from(given.trim().toUpperCase());
+  const b = Buffer.from(want.toUpperCase());
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * Exchange a code for tokens, creating the user on first successful sign-in.
@@ -94,12 +109,19 @@ export async function verifyOtp(
     throw new OtpInvalid();
   }
 
+  // Agents register other people, so becoming one is invite-only. Checked
+  // after the code is proven (so the invite cannot be guessed without the
+  // phone) and before it is consumed (so a typo does not burn the OTP).
+  const existing = await repo.findUserByPhone(tx, i.phone);
+  if (!existing && i.role === 'agent' && !inviteMatches(i.inviteCode)) {
+    logger.warn({ event: 'otp.agent_invite_refused', phone: maskPhone(i.phone) }, 'agent sign-up without a valid invite');
+    throw new NotAllowed('That agent invite code is not right. Ask your WERK coordinator.');
+  }
+
   // Single use: consume before issuing, so a replayed request cannot reuse it.
   await repo.consumeOtp(tx, otp.id);
 
-  let user =
-    (await repo.findUserByPhone(tx, i.phone)) ??
-    (await repo.insertUser(tx, { phone: i.phone, role: i.role ?? 'worker' }));
+  let user = existing ?? (await repo.insertUser(tx, { phone: i.phone, role: i.role ?? 'worker' }));
 
   // A correct OTP proves the phone is theirs: this is how an agent-registered
   // worker confirms their account (architecture.md §8.2).

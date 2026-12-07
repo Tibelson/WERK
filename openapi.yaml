@@ -136,6 +136,15 @@ paths:
                 role:
                   description: Set on first sign-up only; ignored afterwards.
                   $ref: '#/components/schemas/Role'
+                invite_code:
+                  type: string
+                  maxLength: 64
+                  description: |
+                    Required when signing up with `role: agent` (agents register
+                    other people, so the role is invite-only; `docs/android.md` §6).
+                    A missing or wrong code is `403 NOT_ALLOWED` and the OTP is
+                    **not** consumed, so the user can retry with the right code.
+                    Ignored for every other role and for existing accounts.
       responses:
         '200':
           description: Signed in.
@@ -152,6 +161,7 @@ paths:
                 invalid:
                   value:
                     error: { code: OTP_INVALID, message: That code is not correct. }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/auth/token/refresh:

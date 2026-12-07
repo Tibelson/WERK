@@ -169,6 +169,9 @@ Contract first (`ace19f6`), then the backend:
   required, `PHONE_TAKEN` for a number in use, audited. The account stays `pending_confirmation` until
   the worker signs in with an OTP or confirms over USSD (migration `0004`: `users.agent_id`,
   `users.confirmed_at`, `device_tokens`).
+- **Agent sign-up is invite-only:** `invite_code` on `POST /v1/auth/otp/verify` with `role: agent`
+  (`AGENT_INVITE_CODE`; outside production the demo code is `WERK-AGENT-DEMO`; unset in production
+  closes agent sign-up). A wrong code is 403 and does not burn the OTP.
 - **Notifications:** one after-commit notifier (`channels/after-commit.ts`) used by http, sync and USSD:
   accepted, rejected, marked paid, report resolved, worker registered. Previously only "accepted" sent.
 - **Africa's Talking SMS** adapter: `SMS_PROVIDER=africastalking`, `AT_USERNAME` (`sandbox` = simulator),

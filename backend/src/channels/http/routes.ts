@@ -39,7 +39,14 @@ export function createRoutes(providers: Providers): Router {
   r.post(
     '/auth/otp/verify',
     handle(async (req, res) => {
-      const { tokens, user } = await withTransaction((tx) => identity.verifyOtp(tx, req.body));
+      const { tokens, user } = await withTransaction((tx) =>
+        identity.verifyOtp(tx, {
+          phone: req.body?.phone,
+          code: req.body?.code,
+          role: req.body?.role,
+          inviteCode: req.body?.invite_code,
+        }),
+      );
       const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
       res.json({ ...tokens, user: s.me(user, stats) });
     }),
