@@ -57,6 +57,12 @@ import androidx.core.content.FileProvider
 import com.werk.feature.verify.VerifyActions
 import androidx.compose.material.icons.automirrored.filled.List
 import com.werk.feature.applicants.ApplicantsActions
+import androidx.compose.material.icons.filled.AccountCircle
+import com.werk.feature.agent.AgentScreen
+import com.werk.feature.agent.AgentViewModel
+import com.werk.feature.agent.RegisterActions
+import com.werk.feature.agent.RegisterWorkerScreen
+import com.werk.feature.agent.RegisterWorkerViewModel
 import com.werk.feature.applicants.ApplicantsScreen
 import com.werk.feature.applicants.ApplicantsViewModel
 import com.werk.feature.post.MyJobsScreen
@@ -102,12 +108,14 @@ private enum class Tab(val route: String, val label: Int, val icon: ImageVector)
     MyJobs("myjobs", R.string.nav_my_jobs, Icons.AutoMirrored.Filled.List),
     MyWork("mywork", R.string.nav_my_work, Icons.Filled.DateRange),
     Agreements("mywork", R.string.nav_agreements, Icons.Filled.DateRange),
-    Profile("profile", R.string.nav_profile, Icons.Filled.Person),
+    Workers("agent", R.string.nav_workers, Icons.Filled.Person),
+    Profile("profile", R.string.nav_profile, Icons.Filled.AccountCircle),
     ;
 
     companion object {
         fun forRole(role: String) = when (role) {
             "poster" -> listOf(MyJobs, Agreements, Profile)
+            "agent" -> listOf(Workers, Profile)
             else -> listOf(Jobs, MyWork, Profile)
         }
     }
@@ -115,7 +123,7 @@ private enum class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 /** Full-screen routes: no bottom bar. */
 private fun isDetail(route: String?) =
-    route != null && (route.startsWith("job/") || route.startsWith("applicants/") || route == "verify" || route == "post")
+    route != null && (route.startsWith("job/") || route.startsWith("applicants/") || route == "verify" || route == "post" || route == "register")
 
 @Composable
 private fun MainScaffold(c: AppContainer, role: String) {
@@ -132,11 +140,24 @@ private fun MainScaffold(c: AppContainer, role: String) {
     val sentOther = stringResource(R.string.sent_ok)
     val filled = stringResource(R.string.apply_job_filled)
     val generic = stringResource(R.string.error_generic)
+    val registered = stringResource(R.string.agent_sent)
+    val phoneTaken = stringResource(R.string.agent_failed, stringResource(R.string.agent_phone_taken))
+    val notRegistered = stringResource(R.string.agent_failed, stringResource(R.string.agent_invalid))
+    val rated = stringResource(R.string.rated_ok)
     LaunchedEffect(Unit) {
         c.syncEvents.events.collect { e ->
             val text = when (e) {
-                is SyncEvent.Sent -> if (e.type == OpType.APPLY) sent else sentOther
-                is SyncEvent.Rejected -> if (e.reason == "JOB_FILLED" || e.reason == "SLOTS_FULL") filled else generic
+                is SyncEvent.Sent -> when (e.type) {
+                    OpType.APPLY -> sent
+                    OpType.REGISTER_WORKER -> registered
+                    OpType.RATE -> rated
+                    else -> sentOther
+                }
+                is SyncEvent.Rejected -> when {
+                    e.reason == "JOB_FILLED" || e.reason == "SLOTS_FULL" -> filled
+                    e.type == OpType.REGISTER_WORKER -> if (e.reason == "PHONE_TAKEN") phoneTaken else notRegistered
+                    else -> generic
+                }
             }
             snackbar.showSnackbar(text)
         }
@@ -176,6 +197,33 @@ private fun MainScaffold(c: AppContainer, role: String) {
                 )
                 val state by vm.state.collectAsStateWithLifecycle()
                 MyJobsScreen(state, vm::refresh, onOpen = { nav.navigate("applicants/$it") }, onPost = { nav.navigate("post") })
+            }
+            composable(Tab.Workers.route) {
+                val vm: AgentViewModel = viewModel(
+                    factory = viewModelFactory { initializer { AgentViewModel(c.agent, c.network.online, c.repository.lastUpdated()) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                AgentScreen(state, vm::refresh, onRegister = { nav.navigate("register") }, onDismiss = { vm.dismiss(it) })
+            }
+            composable("register") {
+                val vm: RegisterWorkerViewModel = viewModel(
+                    factory = viewModelFactory { initializer { RegisterWorkerViewModel(c.agent, c.network.online) } },
+                )
+                val state by vm.state.collectAsStateWithLifecycle()
+                val savedOffline = stringResource(R.string.agent_saved_offline)
+                val saved = stringResource(R.string.agent_saved)
+                RegisterWorkerScreen(
+                    state,
+                    RegisterActions(
+                        onBack = { nav.popBackStack() },
+                        onName = vm::onName, onPhone = vm::onPhone, onArea = vm::onArea,
+                        onToggleCategory = vm::toggleCategory, onConsent = vm::onConsent, onSave = vm::save,
+                        onSaved = { offline ->
+                            scope.launch { snackbar.showSnackbar(if (offline) savedOffline else saved) }
+                            nav.popBackStack()
+                        },
+                    ),
+                )
             }
             composable("post") {
                 val vm: PostJobViewModel = viewModel(

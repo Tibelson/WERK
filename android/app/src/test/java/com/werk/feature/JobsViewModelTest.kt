@@ -121,3 +121,27 @@ class JobsViewModelTest {
         assertEquals("j1", vm.state.first().job?.id)
     }
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SignInViewModelTest {
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `sends the chosen role and starts fresh after signing in`() = runTest {
+        var signedIn: Triple<String, String, String>? = null
+        val repo = object : WerkRepository by NoRepo {
+            override suspend fun requestOtp(phone: String) = OtpRequestResponse(devCode = "123456")
+            override suspend fun signIn(phone: String, code: String, role: String) { signedIn = Triple(phone, code, role) }
+        }
+        val vm = com.werk.feature.onboarding.SignInViewModel(repo, showDevCode = true)
+        vm.onRoleChange("poster"); vm.onPhoneChange("0241234567"); vm.requestCode()
+        assertEquals("123456", vm.state.value.devCode)
+        vm.onCodeChange("123456"); vm.verify()
+        assertEquals(Triple("+233241234567", "123456", "poster"), signedIn)
+        assertEquals(com.werk.feature.onboarding.SignInUiState(), vm.state.value)
+    }
+}
+
+private val NoRepo: WerkRepository = java.lang.reflect.Proxy.newProxyInstance(
+    WerkRepository::class.java.classLoader, arrayOf(WerkRepository::class.java),
+) { _, _, _ -> throw UnsupportedOperationException() } as WerkRepository

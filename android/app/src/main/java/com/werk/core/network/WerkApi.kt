@@ -34,7 +34,7 @@ class WerkApi(
     private val http: OkHttpClient,
     private val session: SessionStore,
     private val json: Json = defaultJson,
-) : SyncApi {
+) : SyncApi, com.werk.core.push.DevicesApi {
     private val base = baseUrl.trimEnd('/')
     private val refreshLock = Mutex()
 
@@ -77,11 +77,11 @@ class WerkApi(
     suspend fun updateMe(update: MeUpdateDto): MeDto =
         json.decodeFromString(call("PATCH", "/v1/me", json.encodeToString(MeUpdateDto.serializer(), update)))
 
-    suspend fun putDevice(token: String) {
+    override suspend fun putDevice(token: String) {
         call("PUT", "/v1/me/devices", json.encodeToString(DeviceTokenDto.serializer(), DeviceTokenDto("android", token)))
     }
 
-    suspend fun deleteDevice(token: String) {
+    override suspend fun deleteDevice(token: String) {
         call("DELETE", "/v1/me/devices", buildJsonObject { put("token", token) }.toString())
     }
 

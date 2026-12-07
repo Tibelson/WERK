@@ -60,6 +60,9 @@ class DefaultWerkRepository(
     private val session: SessionStore,
     private val scheduler: SyncScheduler,
     private val onSignedOut: () -> Unit = {},
+    /** Runs while the session is still valid (DELETE /v1/me/devices). */
+    private val beforeSignOut: suspend () -> Unit = {},
+    private val afterSignIn: suspend () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) : WerkRepository {
 
@@ -151,13 +154,15 @@ class DefaultWerkRepository(
             ),
         )
         scheduler.syncNow()
+        runCatching { afterSignIn() }
     }
 
     override suspend fun signOut() {
+        runCatching { beforeSignOut() }
         session.clear()
         db.withTransaction {
             db.jobs().clear(); db.applications().clear(); db.agreements().clear()
-            db.outbox().clear(); db.meta().clear(); db.me().clear(); db.applicants().clear()
+            db.outbox().clear(); db.meta().clear(); db.me().clear(); db.applicants().clear(); db.registeredWorkers().clear()
         }
         onSignedOut()
     }

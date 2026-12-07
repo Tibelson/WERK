@@ -97,6 +97,7 @@ object OpType {
     const val PAID = "PAID"
     const val REPORT = "REPORT"
     const val RATE = "RATE"
+    const val REGISTER_WORKER = "REGISTER_WORKER"
 }
 
 object OpStatus {
@@ -124,6 +125,31 @@ data class OutboxOp(
 
 @Entity(tableName = "sync_meta")
 data class SyncMeta(@PrimaryKey val key: String, val value: String)
+
+/**
+ * A worker this agent registered (architecture.md §8.2). The id is the op id,
+ * which the server keeps as the user id. Only the masked phone is stored here;
+ * the full number lives in the outbox payload until the server has answered.
+ */
+@Entity(tableName = "registered_workers")
+data class RegisteredWorkerEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val phoneMasked: String,
+    val area: String,
+    val categories: String,
+    /** pending_sync | pending_confirmation | active | failed */
+    val status: String,
+    val reason: String? = null,
+    val createdAt: String,
+)
+
+object WorkerStatus {
+    const val PENDING_SYNC = "pending_sync"
+    const val PENDING_CONFIRMATION = "pending_confirmation"
+    const val ACTIVE = "active"
+    const val FAILED = "failed"
+}
 
 /** The signed-in user (GET /v1/me). One row; the profile screen reads it from here. */
 @Entity(tableName = "me")

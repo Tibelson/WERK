@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         JobEntity::class, ApplicationEntity::class, AgreementEntity::class, OutboxOp::class, SyncMeta::class,
-        MeEntity::class, ApplicantEntity::class,
+        MeEntity::class, ApplicantEntity::class, RegisteredWorkerEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class WerkDatabase : RoomDatabase() {
@@ -23,6 +23,7 @@ abstract class WerkDatabase : RoomDatabase() {
     abstract fun meta(): MetaDao
     abstract fun me(): MeDao
     abstract fun applicants(): ApplicantDao
+    abstract fun registeredWorkers(): RegisteredWorkerDao
 
     companion object {
         fun build(context: Context): WerkDatabase =
@@ -52,6 +53,15 @@ abstract class WerkDatabase : RoomDatabase() {
                             "PRIMARY KEY(`applicationId`))",
                     )
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_applicants_jobId` ON `applicants` (`jobId`)")
+                }
+            },
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `registered_workers` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                            "`phoneMasked` TEXT NOT NULL, `area` TEXT NOT NULL, `categories` TEXT NOT NULL, " +
+                            "`status` TEXT NOT NULL, `reason` TEXT, `createdAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                    )
                 }
             },
         )

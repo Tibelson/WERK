@@ -111,6 +111,7 @@
     <string name="op_name_report">report</string>
     <string name="op_name_apply">application</string>
     <string name="op_name_rate">rating</string>
+    <string name="rated_ok">Rating sent ✓</string>
     <string name="rate">Rate</string>
     <string name="rate_title">How did it go?</string>
     <string name="rate_comment">Comment (optional)</string>
@@ -240,6 +241,28 @@
     <string name="report_no_show_worker">The worker did not show up</string>
     <string name="report_not_paid_worker">Payment problem</string>
 
+    <!-- Agent -->
+    <string name="nav_workers">Workers</string>
+    <string name="agent_title">Registered workers</string>
+    <string name="agent_empty">No workers registered yet. Registration works without internet.</string>
+    <string name="agent_register">Register a worker</string>
+    <string name="agent_register_intro">Fill this in with the worker. It saves on this phone and sends when you have network.</string>
+    <string name="agent_consent">The worker agrees to join WERK. They will get an SMS and must confirm before their account works.</string>
+    <string name="agent_save">Save registration</string>
+    <string name="agent_offline_note">Works offline. The worker gets an SMS once this syncs.</string>
+    <string name="agent_saved_offline">Saved. It will send when you have network.</string>
+    <string name="agent_saved">Saved. Sending now…</string>
+    <string name="agent_sent">Worker registered ✓ They will get an SMS to confirm.</string>
+    <string name="agent_pending_confirmation">Waiting for the worker to confirm by SMS or USSD</string>
+    <string name="agent_active">Active</string>
+    <string name="agent_failed">Not registered: %1$s</string>
+    <string name="agent_phone_taken">that number already has a WERK account.</string>
+    <string name="agent_not_agent">this account is not an agent account.</string>
+    <string name="agent_invalid">some details were not accepted. Check and register again.</string>
+    <string name="agent_err_name">Enter the worker\'s name.</string>
+    <string name="agent_err_categories">Pick 1 to 5 kinds of work.</string>
+    <string name="agent_err_consent">The worker must agree before you register them.</string>
+
     <!-- Verification -->
     <string name="verify_title">Verify my ID</string>
     <string name="verify_intro">Posters trust verified workers more. An admin checks your ID, usually within a day.</string>
@@ -274,6 +297,10 @@
     <plurals name="slots_left">
         <item quantity="one">%1$d place left</item>
         <item quantity="other">%1$d places left</item>
+    </plurals>
+    <plurals name="agent_waiting">
+        <item quantity="one">%1$d registration waiting to sync</item>
+        <item quantity="other">%1$d registrations waiting to sync</item>
     </plurals>
     <plurals name="applicants_waiting">
         <item quantity="one">%1$d applicant waiting</item>

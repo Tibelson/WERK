@@ -150,6 +150,24 @@ interface ApplicantDao {
 }
 
 @Dao
+interface RegisteredWorkerDao {
+    @Query("SELECT * FROM registered_workers ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<RegisteredWorkerEntity>>
+
+    @Query("SELECT * FROM registered_workers WHERE id = :id")
+    suspend fun get(id: String): RegisteredWorkerEntity?
+
+    @Upsert
+    suspend fun upsert(row: RegisteredWorkerEntity)
+
+    @Query("DELETE FROM registered_workers WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM registered_workers")
+    suspend fun clear()
+}
+
+@Dao
 interface MeDao {
     @Query("SELECT * FROM me LIMIT 1")
     fun observe(): Flow<MeEntity?>
