@@ -160,9 +160,43 @@ cross-module import is caught as an error by the boundary rule.
   handed out. Rare at this scale; the fix (a commit-ordered sequence column)
   is a migration if it shows up.
 
+### Added for the full MVP (2026-12-07)
+Contract first (`ace19f6`), then the backend:
+- **Profile:** `PATCH /v1/me` (name, area, lang, categories, bio); `GET /me` now returns categories and bio.
+- **Push:** `PUT`/`DELETE /v1/me/devices`; every notification also goes to registered devices. Push stays a
+  fake provider until FCM/APNs credentials exist; tokens are stored and the fake records what would be sent.
+- **Agent registration:** `REGISTER_WORKER` sync op and `GET /v1/agent/workers`. Agent only, consent
+  required, `PHONE_TAKEN` for a number in use, audited. The account stays `pending_confirmation` until
+  the worker signs in with an OTP or confirms over USSD (migration `0004`: `users.agent_id`,
+  `users.confirmed_at`, `device_tokens`).
+- **Notifications:** one after-commit notifier (`channels/after-commit.ts`) used by http, sync and USSD:
+  accepted, rejected, marked paid, report resolved, worker registered. Previously only "accepted" sent.
+- **Africa's Talking SMS** adapter: `SMS_PROVIDER=africastalking`, `AT_USERNAME` (`sandbox` = simulator),
+  `AT_API_KEY`, optional `AT_SENDER_ID`. Default stays the fake.
+- **Pagination:** every list returns at most 20 items and an opaque keyset `next_cursor`.
+- **Seed:** `npm run be:seed` (see below).
+
 ### Still open in Stage 3
-- **`infra/seed/`**: seed data for the demo, referenced by `rules/testing.md`.
-- Cursor pagination on the list endpoints returns a single page.
+- `GET /me/agreements?state=` is accepted but not applied (every agreement is returned); clients filter
+  into tabs locally.
+- Job reminders (2 h before start) and completion prompts by SMS need a scheduler; not built.
+
+### Seed data (`infra/seed/seed.ts`)
+Every business row goes through the module use cases. Idempotent: it stops if its admin already exists
+(`npm run db:reset` for a clean slate). Sign in with any number; `dev_code` comes back outside production.
+
+| Role | Phone | Who |
+|---|---|---|
+| admin | +233200000001 | WERK Admin |
+| poster | +233200000002 | Auntie Ama Chop Bar |
+| poster | +233200000003 | Kumasi Events Co. |
+| worker | +233240000001 | Kwesi Boateng: in a payment dispute (open `not_paid` report) |
+| worker | +233240000002 | Esi Owusu: Ghana Card waiting for review |
+| worker | +233240000003 | Yaw Mensah: one finished, paid, 5-star job |
+| agent | +233270000001 | Kofi |
+
+7 open jobs across Adum, Ayeduase, Suame and Kejetia (one requires an ID-verified worker). The demo's
+own waiter job is not seeded; the poster posts it live.
 
 ```bash
 npm run be:migrate      # apply migrations
@@ -321,10 +355,34 @@ cd ios && xcodebuild -project Werk.xcodeproj -scheme Werk \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
-## Stage 7 — USSD, SMS and the demo
+## Stage 7 — USSD, SMS and the demo 🟡 USSD + SMS done
 
-Aggregator sandbox, `/ussd/callback`, SMS notifications, then `demo-check`
-against the script in `architecture.md` §16.
+### USSD ✅ (`backend/src/channels/ussd/`)
+`POST /v1/ussd/callback?key=…` in Africa's Talking's format. Menu tree in `architecture.md` §7:
+find work (by area, or type a job code), apply, my applications, confirm done + paid/not paid, report a
+problem, my account (agent-registration consent, add name). Every flow is ≤ 5 screens; apply by code
+is 3.
+
+| Check | Result |
+|---|---|
+| Mandatory test 4: every screen ≤ 160 chars | ✅ 33 screens rendered with worst-case data |
+| Scripted flows against Postgres (`__tests__/flows.test.ts`) | ✅ 10, including demo step 5 (USSD "not paid" → admin report) |
+| Aggregator retry of the same press applies once | ✅ |
+| Tried in the Africa's Talking simulator | ⬜ needs a sandbox account (below) |
+
+Decisions: no Redis session store (the `text` path is the session); a first-time dialer's account is
+made on their first apply and the name is asked later, because a 3-screen sign-up first breaks the
+5-screen limit. Both recorded in `architecture.md` §7 and `rules/ussd-sms.md`.
+
+### To try it in the Africa's Talking simulator
+1. Create a sandbox app at africastalking.com and a USSD channel (sandbox service code).
+2. Expose the backend (`ngrok http 3001`) and set the callback to
+   `https://<ngrok>/v1/ussd/callback?key=<USSD_CALLBACK_KEY>`.
+3. For real sandbox SMS: `SMS_PROVIDER=africastalking AT_USERNAME=sandbox AT_API_KEY=<key>`.
+4. Dial from the simulator with a `+233` number.
+
+### Still open
+- `demo-check` against `architecture.md` §16 once the client branches are merged.
 
 ---
 
