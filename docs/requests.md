@@ -13,6 +13,12 @@ Format:
 
 ## Open
 
+### [web] Backend route for the signed ID-image URL
+- File(s): `backend/src/channels/http/routes.ts`, `backend/src/modules/identity/index.ts`
+- Change: implement `GET /v1/admin/verifications/{verification_id}/image` as the contract already declares it — admin only, returns `{ url, expires_at }` (a short-lived signed URL for the stored `image_key`), and writes an audit entry (`verification.image_viewed`) on every call
+- Why: the admin ID queue's "View ID photo" button calls it; on main the route does not exist (404), so admins cannot see the photo they are approving. Related: `POST /v1/verifications` stores `image_key` from the JSON body rather than accepting the multipart upload the contract describes, so real submissions have `has_image: false`
+- Stub used meanwhile: the web button is built and tested against the prism mock (`e2e/admin-flow.spec.ts`); against the real backend it shows "No photo" for image-less submissions and an inline error otherwise
+
 ## Done
 
 ### [ios] Sync channel on the backend that clients run against
