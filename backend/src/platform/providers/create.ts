@@ -1,6 +1,7 @@
 import type { Config } from '../config.ts';
 import { AfricasTalkingSms } from './africastalking.ts';
 import { createFakeProviders } from './fakes.ts';
+import { LocalEncryptedStore } from './local-store.ts';
 import type { Providers } from './index.ts';
 
 /**
@@ -11,7 +12,10 @@ import type { Providers } from './index.ts';
  * would have been sent.
  */
 export function createProviders(c: Config): Providers {
-  const fakes = createFakeProviders();
+  const fakes = {
+    ...createFakeProviders(),
+    files: new LocalEncryptedStore({ dir: c.STORAGE_DIR, secret: c.STORAGE_SECRET }),
+  };
   if (c.SMS_PROVIDER === 'africastalking') {
     if (!c.AT_API_KEY) throw new Error('SMS_PROVIDER=africastalking needs AT_API_KEY');
     return {

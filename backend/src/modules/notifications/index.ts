@@ -261,3 +261,12 @@ export async function listDevices(tx: Tx, userId: string): Promise<PushTarget[]>
   );
   return rows;
 }
+
+/** Has this person already rated this agreement? Drives `can_rate`. */
+export async function hasRated(tx: Tx, agreementId: string, raterId: string): Promise<boolean> {
+  const { rows } = await tx.query('SELECT 1 FROM ratings WHERE agreement_id = $1 AND rater_id = $2', [
+    agreementId,
+    raterId,
+  ]);
+  return rows.length > 0;
+}

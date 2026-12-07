@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { withTransaction } from '../../platform/db/pool.ts';
 import { runOnce } from '../../platform/idempotency.ts';
-import { NotFound, NotAllowed } from '../../platform/errors.ts';
+import { NotFound, NotAllowed, ConsentRequired, ImageTooLarge } from '../../platform/errors.ts';
 import type { Providers } from '../../platform/providers/index.ts';
 import * as identity from '../../modules/identity/index.ts';
 import * as jobs from '../../modules/jobs/index.ts';
@@ -11,6 +11,7 @@ import * as notifications from '../../modules/notifications/index.ts';
 import { authenticate, requireRole, handle, idempotencyKey, param } from './middleware.ts';
 import * as s from './serializers.ts';
 import { PAGE_SIZE, decodePageCursor, toPage } from './paging.ts';
+import { MAX_IMAGE_BYTES, parseMultipart, readIdImage, signFileLink, verifyFileLink } from './files.ts';
 import { afterAccepted, afterRejected, afterPayment, afterReportResolved } from '../after-commit.ts';
 
 /**
@@ -387,7 +388,9 @@ export function createRoutes(providers: Providers): Router {
         return s.agreement(a, {
           completion: s.completion(c, open),
           contactPhone: other?.phone ?? null,
-          canRate: !!(c?.worker_confirmed_at && c?.poster_confirmed_at),
+          canRate:
+            !!(c?.worker_confirmed_at && c?.poster_confirmed_at) &&
+            !(await notifications.hasRated(tx, a.id, req.user!.id)),
         });
       });
       res.json(payload);
@@ -511,20 +514,51 @@ export function createRoutes(providers: Providers): Router {
   );
 
   // ──────────────────────── verifications ────────────────────────
+  // Multipart only on this route; 2 MB image plus a little for the other fields.
+  const rawUpload = express.raw({ type: 'multipart/form-data', limit: MAX_IMAGE_BYTES + 64 * 1024 });
+
   r.post(
     '/verifications',
     authenticate,
+    (req, res, next) =>
+      rawUpload(req, res, (err?: unknown) =>
+        next((err as { type?: string } | undefined)?.type === 'entity.too.large' ? new ImageTooLarge() : err),
+      ),
     handle(async (req, res) => {
-      const v = await withTransaction((tx) =>
-        identity.submitVerification(tx, {
+      const form = await parseMultipart(req);
+      const consent = form.get('consent') === 'true';
+      if (!consent) throw new ConsentRequired('Please agree to WERK checking your ID.');
+      const image = await readIdImage(form);
+      const imageKey = `verifications/${crypto.randomUUID()}`;
+
+      const v = await withTransaction(async (tx) => {
+        const row = await identity.submitVerification(tx, {
           userId: req.user!.id,
-          idType: req.body?.id_type,
-          idNumber: req.body?.id_number,
-          imageKey: req.body?.image_key ?? null,
-          consent: req.body?.consent === true || req.body?.consent === 'true',
-        }),
-      );
+          idType: String(form.get('id_type') ?? '') as 'ghana_card', // validated by the use case
+          idNumber: String(form.get('id_number') ?? ''),
+          imageKey,
+          consent,
+        });
+        // Stored inside the transaction: if the image cannot be written the
+        // submission rolls back, so no row ever points at a missing image.
+        await providers.files.put(imageKey, image, 'image/jpeg');
+        return row;
+      });
       res.status(202).json(s.verification(v));
+    }),
+  );
+
+  // A signed link to one ID image. The link itself carries no bearer token so
+  // it works in an <img>; it expires in minutes and is never cached.
+  r.get(
+    '/files/:token',
+    handle(async (req, res) => {
+      const objectKey = await verifyFileLink(param(req, 'token'));
+      const obj = await providers.files.get(objectKey);
+      if (!obj) throw new NotFound();
+      res.set('Cache-Control', 'no-store, private');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.type(obj.contentType).send(obj.bytes);
     }),
   );
 
@@ -539,6 +573,35 @@ export function createRoutes(providers: Providers): Router {
       const rows = await withTransaction((tx) => identity.listVerifications(tx, status, PAGE_SIZE + 1, after));
       const page = toPage(rows, (v) => ({ t: v.page_t, id: v.id }));
       res.json({ items: page.items.map(s.verification), next_cursor: page.next_cursor });
+    }),
+  );
+
+  r.get(
+    '/admin/verifications/:verification_id/image',
+    authenticate,
+    requireRole('admin'),
+    handle(async (req, res) => {
+      const id = param(req, 'verification_id');
+      const objectKey = await withTransaction(async (tx) => {
+        const v = await identity.getVerification(tx, id);
+        if (!v?.image_key) throw new NotFound('That submission has no image.');
+        // Every view of an ID image is audited (privacy-review).
+        await identity.writeAudit(tx, {
+          actorId: req.user!.id,
+          actorRole: 'admin',
+          action: 'verification.image_viewed',
+          targetType: 'verification',
+          targetId: id,
+          requestId: req.requestId,
+        });
+        return v.image_key;
+      });
+      const link = await signFileLink(objectKey);
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        url: `${req.protocol}://${req.get('host')}/v1/files/${link.token}`,
+        expires_at: link.expiresAt.toISOString(),
+      });
     }),
   );
 

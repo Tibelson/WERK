@@ -4,6 +4,7 @@ import { ValidationFailed } from '../../platform/errors.ts';
 import * as identity from '../../modules/identity/index.ts';
 import * as jobs from '../../modules/jobs/index.ts';
 import * as tasks from '../../modules/tasks/index.ts';
+import * as notifications from '../../modules/notifications/index.ts';
 import * as s from '../http/serializers.ts';
 
 /**
@@ -68,7 +69,15 @@ export async function pullChanges(tx: Tx, userId: string, since: string | undefi
   const jobItems = [];
   for (const job of jobRows) {
     const accepted = await jobs.countAccepted(tx, job.id);
-    jobItems.push(s.jobFull(job, { slotsRemaining: Math.max(0, job.slots - accepted) }));
+    // The poster lets a poster's phone tell its own jobs from the open ones offline.
+    const poster = await identity.getUser(tx, job.poster_id);
+    jobItems.push(
+      s.jobFull(job, {
+        slotsRemaining: Math.max(0, job.slots - accepted),
+        poster,
+        posterVerified: poster?.verification_tier === 'id_verified',
+      }),
+    );
   }
 
   // ── applications ──
@@ -95,7 +104,8 @@ export async function pullChanges(tx: Tx, userId: string, since: string | undefi
       s.agreement(a, {
         completion: s.completion(c, open),
         contactPhone: other?.phone ?? null,
-        canRate: !!(c?.worker_confirmed_at && c?.poster_confirmed_at),
+        canRate:
+          !!(c?.worker_confirmed_at && c?.poster_confirmed_at) && !(await notifications.hasRated(tx, a.id, userId)),
       }),
     );
   }

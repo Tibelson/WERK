@@ -22,6 +22,11 @@ const schema = z.object({
   AT_SENDER_ID: z.string().optional(),
   // Shared secret the aggregator puts on the callback URL (?key=).
   USSD_CALLBACK_KEY: z.string().min(8).default('dev-ussd-key'),
+  // Encrypted local object storage for ID images (dev/demo).
+  STORAGE_DIR: z.string().default('.data/objects'),
+  STORAGE_SECRET: z.string().min(16).default('dev-storage-secret-change-me'),
+  // How long an admin's signed link to an ID image lives.
+  FILE_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
   // What SMS bodies tell people to dial.
   USSD_CODE: z.string().default('*384*123#'),
   PUSH_PROVIDER: z.enum(['fake']).default('fake'),

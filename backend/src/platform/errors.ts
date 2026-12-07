@@ -107,6 +107,11 @@ export class ConsentRequired extends DomainError {
   }
 }
 
+export class ImageTooLarge extends DomainError {
+  constructor(message = 'That photo is too large. Take it again at a lower quality.') {
+    super('IMAGE_TOO_LARGE', message, 413, 'image');
+  }
+}
 export class PhoneTaken extends DomainError {
   constructor(message = 'That number already has a WERK account.') {
     super('PHONE_TAKEN', message, 409, 'phone');

@@ -48,3 +48,6 @@ test-results/
 
 # Backend
 backend/.env
+
+# Encrypted local object storage (ID images)
+backend/.data/

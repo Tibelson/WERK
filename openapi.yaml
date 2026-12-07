@@ -999,6 +999,30 @@ paths:
                   expires_at: { type: string, format: date-time }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/files/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [admin]
+      operationId: getSignedFile
+      summary: Serve one private file through a signed, expiring link
+      description: |
+        The `url` returned by `getVerificationImageUrl` points here. The token
+        is the authorisation (so it works in an `<img>`); it expires after a few
+        minutes, and the response is `Cache-Control: no-store`. An expired or
+        forged token is 404.
+      security: []
+      responses:
+        '200':
+          description: The file.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/admin/verifications/{verification_id}/decision:
     parameters:
       - name: verification_id

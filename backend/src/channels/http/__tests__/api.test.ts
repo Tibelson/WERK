@@ -307,7 +307,11 @@ describe('HTTP API', () => {
     const submitted = await request(app)
       .post('/v1/verifications')
       .set(auth(worker.token))
-      .send({ id_type: 'ghana_card', id_number: 'GHA-123456789-0', consent: true });
+      // Multipart, as the contract says.
+      .field('id_type', 'ghana_card')
+      .field('id_number', 'GHA-123456789-0')
+      .field('consent', 'true')
+      .attach('image', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), { filename: 'id.jpg', contentType: 'image/jpeg' });
     expect(submitted.status).toBe(202);
     // Neither the raw number nor a hash is ever returned.
     expect(JSON.stringify(submitted.body)).not.toContain('GHA-123456789-0');

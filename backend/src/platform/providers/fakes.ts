@@ -1,5 +1,6 @@
 import { logger, maskPhone } from '../log.ts';
 import type { Providers, SmsMessage, PushMessage } from './index.ts';
+import { MemoryStore } from './local-store.ts';
 
 /**
  * Fakes for development, tests and the demo.
@@ -50,10 +51,12 @@ export class MockIdentityVerifier {
 export function createFakeProviders(): Providers & {
   sms: FakeSmsProvider;
   push: FakePushProvider;
+  files: MemoryStore;
 } {
   return {
     sms: new FakeSmsProvider(),
     push: new FakePushProvider(),
     identity: new MockIdentityVerifier(),
+    files: new MemoryStore(),
   };
 }

@@ -28,8 +28,17 @@ export interface IdentityVerifier {
   check(args: { idType: string; idNumberHash: string }): Promise<{ verified: boolean }>;
 }
 
+export type StoredObject = { bytes: Buffer; contentType: string };
+
+/** Private object storage (ID images). Never public; served only through a signed, expiring link. */
+export interface ObjectStore {
+  put(key: string, bytes: Buffer, contentType: string): Promise<void>;
+  get(key: string): Promise<StoredObject | null>;
+}
+
 export type Providers = {
   sms: SmsProvider;
   push: PushProvider;
   identity: IdentityVerifier;
+  files: ObjectStore;
 };
