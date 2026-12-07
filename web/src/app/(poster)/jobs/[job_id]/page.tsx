@@ -5,7 +5,7 @@ import { authedApi } from '@/lib/api/server';
 import { Pay } from '@/components/Pay';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState, ErrorState } from '@/components/ui/States';
-import { ApplicantRow } from './ApplicantRow';
+import { ApplicantList } from './ApplicantList';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +20,7 @@ function formatWhen(iso: string): string {
   }).format(new Date(iso));
 }
 
-export default async function JobDetailPage({
-  params,
-}: {
-  params: Promise<{ job_id: string }>;
-}) {
+export default async function JobDetailPage({ params }: { params: Promise<{ job_id: string }> }) {
   const { job_id } = await params;
   const api = await authedApi();
 
@@ -68,9 +64,7 @@ export default async function JobDetailPage({
           <Badge
             tone={remaining === 0 ? 'neutral' : remaining <= 1 ? 'warn' : 'ok'}
             srText={
-              remaining === 0
-                ? 'All slots filled'
-                : `${remaining} of ${job.slots} slots still open`
+              remaining === 0 ? 'All slots filled' : `${remaining} of ${job.slots} slots still open`
             }
           >
             {remaining === 0 ? 'Filled' : `${remaining} of ${job.slots} left`}
@@ -122,7 +116,9 @@ export default async function JobDetailPage({
         <p className="mb-3 text-sm text-gray-600">
           {applicants.length === 0
             ? 'Nobody has applied yet.'
-            : `${applicants.length} ${applicants.length === 1 ? 'person has' : 'people have'} applied.`}
+            : applicantsRes.data?.next_cursor
+              ? 'Newest applicants first. More are below.'
+              : `${applicants.length} ${applicants.length === 1 ? 'person has' : 'people have'} applied.`}
         </p>
 
         {applicantsRes.error ? (
@@ -133,11 +129,11 @@ export default async function JobDetailPage({
             body="Workers nearby can see this job in the app and on USSD. We'll alert you when someone applies."
           />
         ) : (
-          <ul className="border-t border-gray-200">
-            {applicants.map((a) => (
-              <ApplicantRow key={a.application_id} applicant={a} jobId={job_id} />
-            ))}
-          </ul>
+          <ApplicantList
+            jobId={job_id}
+            initialItems={applicants}
+            nextCursor={applicantsRes.data?.next_cursor}
+          />
         )}
       </section>
     </>
