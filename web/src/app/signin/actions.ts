@@ -101,7 +101,9 @@ export async function verifyOtp(_prev: FormState, formData: FormData): Promise<F
   await setSession(data);
   jar.delete({ name: PENDING_PHONE, path: '/signin' });
   jar.delete({ name: DEV_CODE, path: '/signin' });
-  redirect('/jobs');
+  // Staff land on the queues. The role is only a routing hint here: every
+  // admin endpoint re-checks it on the server from the database.
+  redirect(data.user?.role === 'admin' ? '/admin/verifications' : '/jobs');
 }
 
 /** Read the pending number for display. Returns null when there isn't one. */

@@ -13,13 +13,16 @@ import { Badge } from '@/components/ui/Badge';
  * payload in WERK: loading every ID photo into a list view would be both a
  * privacy problem and the biggest page on the site.
  */
-export function VerificationRow({ item }: { item: Verification }) {
+export function VerificationRow({ item: initial }: { item: Verification }) {
   const [state, action, pending] = useActionState<DecisionState, FormData>(decideVerification, {});
+  // The list is client state, so after a decision the row renders from the
+  // server's answer rather than waiting for a full reload.
+  const item = state.item?.id === initial.id ? state.item : initial;
   const [showReject, setShowReject] = useState(false);
   const [image, setImage] = useState<{ url?: string; error?: string } | null>(null);
   const [loadingImage, startLoadImage] = useTransition();
 
-  const decided = item.status !== 'pending';
+  const decided = item.status !== 'pending' || !!state.ok;
 
   return (
     <li className="border-b border-gray-100 py-4">
@@ -43,13 +46,37 @@ export function VerificationRow({ item }: { item: Verification }) {
           </p>
           <p className="mt-1">
             {item.status === 'approved' ? (
-              <Badge tone="ok" srText="Approved">Approved</Badge>
+              <Badge tone="ok" srText="Approved">
+                Approved
+              </Badge>
             ) : item.status === 'rejected' ? (
-              <Badge tone="danger" srText="Rejected">Rejected</Badge>
+              <Badge tone="danger" srText="Rejected">
+                Rejected
+              </Badge>
             ) : (
-              <Badge tone="warn" srText="Awaiting review">Pending</Badge>
+              <Badge tone="warn" srText="Awaiting review">
+                Pending
+              </Badge>
             )}
           </p>
+          {item.status === 'rejected' && item.reason ? (
+            <p className="mt-1 max-w-prose text-sm text-gray-700">
+              <span className="font-medium">Reason: </span>
+              {item.reason}
+            </p>
+          ) : null}
+          {item.reviewed_at ? (
+            <p className="mt-1 text-xs text-gray-500">
+              Reviewed{' '}
+              {new Intl.DateTimeFormat('en-GB', {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: 'Africa/Accra',
+              }).format(new Date(item.reviewed_at))}
+            </p>
+          ) : null}
           {/* The raw ID number is never returned by the API — only a hash is
               stored — so there is nothing to display here, by design. */}
         </div>
