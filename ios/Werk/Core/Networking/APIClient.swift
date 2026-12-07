@@ -68,6 +68,53 @@ struct APIClient: Sendable {
         return try await send("GET", "/v1/sync/changes", query: query)
     }
 
+    // MARK: Me
+
+    func me() async throws -> MeDTO {
+        try await send("GET", "/v1/me")
+    }
+
+    func updateMe(_ update: MeUpdateDTO) async throws -> MeDTO {
+        try await send("PATCH", "/v1/me", body: try WireFormat.encoder().encode(update))
+    }
+
+    func registerDevice(token: String) async throws {
+        let _: EmptyDTO = try await send("PUT", "/v1/me/devices", body: json(["platform": "ios", "token": token]))
+    }
+
+    func unregisterDevice(token: String) async throws {
+        let _: EmptyDTO = try await send("DELETE", "/v1/me/devices", body: json(["token": token]))
+    }
+
+    /// Multipart (`Multipart` builds the body). Consent is part of the form.
+    func submitVerification(_ form: Multipart) async throws -> VerificationDTO {
+        try await send("POST", "/v1/verifications", body: form.body(), contentType: form.contentType)
+    }
+
+    // MARK: Jobs (poster side, online only)
+
+    /// `GET /v1/jobs`. A poster gets their own jobs; anyone else gets open jobs matching `query`.
+    func listJobs(query: [URLQueryItem] = []) async throws -> PageDTO<JobDTO> {
+        try await send("GET", "/v1/jobs", query: query)
+    }
+
+    func createJob(_ job: JobCreateDTO) async throws -> JobDTO {
+        try await send("POST", "/v1/jobs", body: try WireFormat.encoder().encode(job))
+    }
+
+    func applicants(jobId: String) async throws -> PageDTO<ApplicantDTO> {
+        try await send("GET", "/v1/jobs/\(jobId)/applications")
+    }
+
+    /// The key is kept by the caller and reused when the same accept is retried.
+    func accept(applicationId: String, idempotencyKey: String) async throws -> AgreementDTO {
+        try await send("POST", "/v1/applications/\(applicationId)/accept", headers: ["Idempotency-Key": idempotencyKey])
+    }
+
+    func reject(applicationId: String) async throws -> ApplicationDTO {
+        try await send("POST", "/v1/applications/\(applicationId)/reject")
+    }
+
     // MARK: Plumbing
 
     private func json(_ object: [String: String]) -> Data {
@@ -80,6 +127,8 @@ struct APIClient: Sendable {
         _ path: String,
         query: [URLQueryItem] = [],
         body: Data? = nil,
+        contentType: String = "application/json",
+        headers: [String: String] = [:],
         auth: Bool = true
     ) async throws -> T {
         var refreshed = false
@@ -91,8 +140,9 @@ struct APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             if let body {
                 request.httpBody = body
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.setValue(contentType, forHTTPHeaderField: "Content-Type")
             }
+            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
             if auth {
                 guard let token = await sessions.accessToken else { throw APIError.unauthorized }
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -118,6 +168,7 @@ struct APIClient: Sendable {
                 let envelope = try? WireFormat.decoder().decode(ErrorEnvelopeDTO.self, from: data)
                 throw APIError.server(status: status, code: envelope?.error.code, message: envelope?.error.message)
             }
+            if T.self == EmptyDTO.self, let empty = EmptyDTO() as? T { return empty }
             do {
                 return try WireFormat.decoder().decode(T.self, from: data)
             } catch {

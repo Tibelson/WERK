@@ -19,18 +19,21 @@ final class AppModel {
     let container: ModelContainer
     let api: APIClient
     @ObservationIgnored private let sessions: SessionStore
-    @ObservationIgnored private let engine: SyncEngine
+    @ObservationIgnored let engine: SyncEngine
+    @ObservationIgnored let push: PushRegistrar
     @ObservationIgnored private let monitor = NetworkMonitor()
     @ObservationIgnored private var retryTask: Task<Void, Never>?
 
     init(container: ModelContainer, baseURL: URL, initialSession: Session?,
          persist: @escaping @Sendable (Session?) -> Void,
-         transport: @escaping Transport = APIClient.urlSessionTransport()) {
+         transport: @escaping Transport = APIClient.urlSessionTransport(),
+         push: PushRegistrar = PushRegistrar(provider: NoPushProvider(), memory: UserDefaultsTokenMemory())) {
         self.container = container
         self.session = initialSession
         self.sessions = SessionStore(initial: initialSession, persist: persist)
         self.api = APIClient(baseURL: baseURL, sessions: sessions, transport: transport)
         self.engine = SyncEngine(container: container, api: api)
+        self.push = push
         let meta = try? container.mainContext.fetch(FetchDescriptor<SyncMeta>()).first
         self.lastSyncedAt = meta?.lastPulledAt
     }
@@ -43,10 +46,13 @@ final class AppModel {
             fatalError("Could not open the local database: \(error)")
         }
         return AppModel(container: container, baseURL: APIClient.configuredBaseURL(),
-                        initialSession: KeychainStore.load(), persist: { KeychainStore.save($0) })
+                        initialSession: KeychainStore.load(), persist: { KeychainStore.save($0) },
+                        push: PushRegistrar(provider: APNsTokenProvider.shared, memory: UserDefaultsTokenMemory()))
     }
 
     var outbox: Outbox { Outbox(context: container.mainContext) }
+
+    var isPoster: Bool { session?.role == "poster" }
 
     /// True when the last attempt could not reach the server, even if the phone has a network.
     var isServerUnreachable: Bool { lastReport?.failure == .offline }
@@ -80,15 +86,23 @@ final class AppModel {
                 }
             }
         }
+        if session != nil { Task { await push.register(with: api) } }
     }
 
     func sync() async {
-        guard session != nil else { return }
+        guard let userId = session?.userId else { return }
         isSyncing = true
         defer { isSyncing = false }
+        await engine.setUser(userId)
         guard let report = await engine.kick() else { return }
         lastReport = report
         if let finished = report.finishedAt { lastSyncedAt = finished }
+        // What sync doesn't carry: the profile (tier changes when an admin
+        // acts) and, for a poster, which jobs are theirs.
+        if report.failure == nil {
+            try? await refreshProfile()
+            if isPoster { try? await refreshMyJobs() }
+        }
         // The server refused the session: ask for sign-in again, but keep the
         // outbox — those ops have no server result yet and must not be lost.
         if report.failure == .unauthorized { await endSession(wipe: false) }
@@ -100,8 +114,9 @@ final class AppModel {
         try await api.requestOtp(phone: phone)
     }
 
-    func verify(phone: String, code: String) async throws {
-        let pair = try await api.verifyOtp(phone: phone, code: code, role: "worker")
+    /// `role` only matters for a new number; an existing account keeps its role.
+    func verify(phone: String, code: String, role: String = "worker") async throws {
+        let pair = try await api.verifyOtp(phone: phone, code: code, role: role)
         let next = Session(accessToken: pair.accessToken, refreshToken: pair.refreshToken,
                            userId: pair.user?.id.lowercased() ?? "", phone: pair.user?.phone ?? phone,
                            role: pair.user?.role ?? "worker")
@@ -112,13 +127,76 @@ final class AppModel {
         UserDefaults.standard.set(next.userId, forKey: Self.lastUserKey)
         await sessions.set(next)
         session = next
+        if let me = pair.user { storeProfile(me) }
         await sync()
+        Task { await push.register(with: api) }
     }
 
     /// The user chose to sign out: delete every local row, unsent actions
     /// included (the confirmation dialog says so first).
     func signOut() async {
+        // Before the token goes: the DELETE needs it.
+        await push.unregister(with: api)
         await endSession(wipe: true)
+    }
+
+    // MARK: Profile (online; the result is stored in SwiftData)
+
+    var profile: UserProfile? {
+        guard let id = session?.userId else { return nil }
+        return try? container.mainContext.fetch(FetchDescriptor<UserProfile>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    func refreshProfile() async throws {
+        storeProfile(try await api.me())
+    }
+
+    func updateProfile(_ update: MeUpdateDTO) async throws {
+        guard !update.isEmpty else { return }
+        storeProfile(try await api.updateMe(update))
+    }
+
+    private func storeProfile(_ dto: MeDTO) {
+        let context = container.mainContext
+        let id = dto.id.lowercased()
+        let row = (try? context.fetch(FetchDescriptor<UserProfile>(predicate: #Predicate { $0.id == id })).first)
+            ?? {
+                let created = UserProfile(id: id, phone: dto.phone, role: dto.role)
+                context.insert(created)
+                return created
+            }()
+        row.apply(dto)
+        try? context.save()
+    }
+
+    /// `POST /v1/verifications`. The tier moves to "ID submitted" on 202.
+    func submitVerification(_ form: Multipart) async throws {
+        _ = try await api.submitVerification(form)
+        if let profile {
+            profile.tierRaw = VerificationTier.idSubmitted.rawValue
+            try? container.mainContext.save()
+        }
+    }
+
+    // MARK: Poster (online, with an Idempotency-Key where the contract asks)
+
+    func refreshMyJobs() async throws {
+        guard let userId = session?.userId else { return }
+        let page = try await api.listJobs()
+        try await engine.store(jobs: page.items, postedBy: userId)
+    }
+
+    func postJob(_ job: JobCreateDTO) async throws -> String {
+        guard let userId = session?.userId else { throw APIError.unauthorized }
+        let created = try await api.createJob(job)
+        try await engine.store(jobs: [created], postedBy: userId)
+        return created.id.lowercased()
+    }
+
+    /// Open jobs matching a filter, merged into the local list.
+    func fetchJobs(matching filter: JobsFilter) async throws {
+        let page = try await api.listJobs(query: filter.queryItems)
+        try await engine.store(jobs: page.items)
     }
 
     private static let lastUserKey = "werk.lastUserId"
@@ -127,10 +205,16 @@ final class AppModel {
         await sessions.set(nil)
         session = nil
         lastReport = nil
+        await engine.setUser(nil)
         if wipe {
             lastSyncedAt = nil
             UserDefaults.standard.removeObject(forKey: Self.lastUserKey)
             try? await engine.wipe()
         }
     }
+}
+
+/// Used where push isn't wired (tests, previews).
+struct NoPushProvider: PushTokenProvider {
+    func deviceToken() async -> String? { nil }
 }

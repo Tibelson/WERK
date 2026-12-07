@@ -20,6 +20,11 @@ enum OpPayload {
         let type: String
         let details: String?
     }
+    struct Rate: Codable, Sendable {
+        let agreement_id: String
+        let stars: Int
+        let comment: String?
+    }
 }
 
 enum PaymentDeclaration: String, Sendable {
@@ -45,6 +50,8 @@ enum ReportType: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+enum OutboxError: Error { case invalid }
 
 /// Every user write: insert the local row and the `OutboxOp` in one save,
 /// then the caller kicks the SyncEngine (offline-operation skill).
@@ -83,6 +90,15 @@ struct Outbox {
         )
     }
 
+    /// 1–5 stars and an optional comment (≤ 500), once both sides confirmed.
+    func rate(_ agreement: Agreement, stars: Int, comment: String?) throws {
+        guard (1...5).contains(stars) else { throw OutboxError.invalid }
+        let trimmed = comment?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = trimmed.flatMap { $0.isEmpty ? nil : String($0.prefix(500)) }
+        agreement.myRatingStars = stars
+        try enqueue("RATE", OpPayload.Rate(agreement_id: agreement.id, stars: stars, comment: text), for: agreement)
+    }
+
     /// Removes an application the server rejected, so the worker can see the job as new again.
     func dismiss(_ application: JobApplication) throws {
         guard application.syncState == .failed else { return }
@@ -109,6 +125,7 @@ enum SyncCopy {
         case "NOT_FOUND": "This job or agreement no longer exists."
         case "NOT_COMPLETED": "Both sides must confirm the job is done first."
         case "REPORT_OPEN": "There is already an open report on this job."
+        case "ALREADY_RATED": "You have already rated this job."
         case "VALIDATION_FAILED": "Something in the request wasn't valid."
         default: "The server couldn't accept this (\(code ?? "unknown"))."
         }

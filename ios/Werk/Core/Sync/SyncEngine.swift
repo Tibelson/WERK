@@ -33,6 +33,10 @@ actor SyncEngine: ModelActor {
 
     private var running = false
     private var rerun = false
+    /// Whose phone this is: decides which alerts a pulled change produces.
+    private var userId: String?
+
+    func setUser(_ id: String?) { userId = id?.lowercased() }
 
     init(container: ModelContainer, api: APIClient, pageLimit: Int = 100) {
         self.modelContainer = container
@@ -148,6 +152,11 @@ actor SyncEngine: ModelActor {
                 agreement.hasOpenReport = true
                 agreement.lastRejection = nil
             }
+        case .rating(let dto):
+            if let agreement = try agreement(op.entityId) {
+                agreement.myRatingStars = dto.stars
+                agreement.lastRejection = nil
+            }
         case .other, nil:
             if op.type == "APPLY", let app = try application(op.key) { app.syncState = .synced }
         }
@@ -160,6 +169,12 @@ actor SyncEngine: ModelActor {
                 app.failureReason = result.reason
             }
         } else if let agreement = try agreement(op.entityId) {
+            // A rating the server already has counts as rated; any other
+            // refusal frees the Rate button so the user can try again.
+            if op.type == "RATE" {
+                if result.reason == "ALREADY_RATED" { return }
+                agreement.myRatingStars = nil
+            }
             agreement.lastRejection = result.reason ?? "REJECTED"
         }
     }
@@ -193,7 +208,7 @@ actor SyncEngine: ModelActor {
 
     // MARK: Upserts
 
-    private func upsert(_ dto: JobDTO) {
+    private func upsert(_ dto: JobDTO, partial: Bool = false) {
         let id = dto.id.lowercased()
         let job: Job
         if let existing = try? fetchOne(#Predicate<Job> { $0.id == id }) {
@@ -205,22 +220,25 @@ actor SyncEngine: ModelActor {
         }
         job.title = dto.title
         job.category = dto.category
-        job.jobDescription = dto.description
         job.payPesewas = dto.payAmountPesewas
         job.payUnitRaw = dto.payUnit
         job.area = dto.area
-        job.landmark = dto.landmark
         job.startsAt = dto.startsAt
-        job.durationMinutes = dto.durationMinutes
         if let slots = dto.slots { job.slots = slots }
         if let remaining = dto.slotsRemaining { job.slotsRemaining = remaining }
-        job.requirements = dto.requirements
-        job.requiresVerifiedWorker = dto.requiresVerifiedWorker ?? false
         if let status = dto.status { job.status = status }
-        job.shortCode = dto.shortCode
+        if let code = dto.shortCode { job.shortCode = code }
+        if !partial {
+            job.jobDescription = dto.description
+            job.landmark = dto.landmark
+            job.durationMinutes = dto.durationMinutes
+            job.requirements = dto.requirements
+            job.requiresVerifiedWorker = dto.requiresVerifiedWorker ?? false
+        }
         if let poster = dto.poster {
             job.posterName = poster.displayName
             job.posterVerified = poster.verified ?? false
+            if let id = poster.id, id.lowercased() == userId { job.posterId = userId }
         } else if let verified = dto.posterVerified {
             job.posterVerified = verified
         }
@@ -237,8 +255,61 @@ actor SyncEngine: ModelActor {
         }
         app.status = dto.status
         app.agreementId = dto.agreementId?.lowercased()
+        if let worker = dto.workerId { app.workerId = worker.lowercased() }
         app.syncState = .synced
         app.failureReason = nil
+        deriveAlert(for: app)
+    }
+
+    // MARK: Alerts (derived locally, no endpoint)
+
+    private func title(ofJob id: String) -> String {
+        ((try? fetchOne(#Predicate<Job> { $0.id == id })) ?? nil)?.title ?? "a job"
+    }
+
+    private func addAlert(_ id: String, _ kind: AlertKind, _ title: String, _ detail: String, target: String, at date: Date) {
+        let existing = (try? fetchOne(#Predicate<AlertItem> { $0.id == id })) ?? nil
+        guard existing == nil else { return }
+        modelContext.insert(AlertItem(id: id, kind: kind, title: title, detail: detail, targetId: target, createdAt: date))
+    }
+
+    private func deriveAlert(for app: JobApplication) {
+        guard let me = userId else { return }
+        let job = title(ofJob: app.jobId)
+        if app.workerId == me || app.workerId == nil {
+            switch app.status {
+            case "accepted":
+                addAlert("accepted:\(app.id)", .accepted, "You got the job", "The poster accepted you for \(job).",
+                         target: app.agreementId ?? app.jobId, at: .now)
+            case "rejected":
+                addAlert("rejected:\(app.id)", .rejected, "Not selected", "The poster chose someone else for \(job).",
+                         target: app.jobId, at: .now)
+            default: break
+            }
+        } else if app.status == "pending" {
+            addAlert("applicant:\(app.id)", .newApplicant, "New applicant", "Someone applied for \(job).",
+                     target: app.jobId, at: app.createdAt)
+        }
+    }
+
+    private func deriveAlerts(for a: Agreement) {
+        guard let me = userId else { return }
+        let iAmWorker = a.workerId == me
+        if let at = iAmWorker ? a.posterConfirmedAt : a.workerConfirmedAt {
+            let both = a.workerConfirmedAt != nil && a.posterConfirmedAt != nil
+            addAlert("confirmed:\(a.id)", .otherConfirmed,
+                     iAmWorker ? "Poster confirmed the job is done" : "Worker confirmed the job is done",
+                     both ? "\(a.jobTitle) is complete. You can rate it now." : "Confirm \(a.jobTitle) too, to complete it.",
+                     target: a.id, at: at)
+        }
+        if iAmWorker, let at = a.posterMarkedPaidAt {
+            addAlert("paid:\(a.id)", .markedPaid, "Marked as paid",
+                     "The poster says they paid you for \(a.jobTitle). Confirm if you received it.", target: a.id, at: at)
+        }
+        if !iAmWorker, let at = a.workerConfirmedPaidAt {
+            addAlert("received:\(a.id)", .paymentReceived, "Payment confirmed",
+                     "The worker confirmed they received payment for \(a.jobTitle).", target: a.id, at: at)
+        }
     }
 
     private func upsert(_ dto: AgreementDTO) {
@@ -264,6 +335,26 @@ actor SyncEngine: ModelActor {
         agreement.acceptedAt = dto.acceptedAt
         agreement.canRate = dto.canRate ?? false
         if let completion = dto.completion { apply(completion, to: agreement) }
+        deriveAlerts(for: agreement)
+    }
+
+    /// Stores an agreement the poster just created by accepting (online).
+    func store(agreement dto: AgreementDTO) throws {
+        upsert(dto)
+        try modelContext.save()
+    }
+
+    /// Stores jobs from `GET /v1/jobs` or `POST /v1/jobs`. Compact rows leave
+    /// the fields they don't carry alone. `postedBy` marks the poster's own.
+    func store(jobs dtos: [JobDTO], postedBy posterId: String? = nil) throws {
+        for dto in dtos {
+            upsert(dto, partial: dto.status == nil)
+            let id = dto.id.lowercased()
+            if let posterId, let job = try fetchOne(#Predicate<Job> { $0.id == id }) {
+                job.posterId = posterId.lowercased()
+            }
+        }
+        try modelContext.save()
     }
 
     private func apply(_ c: CompletionDTO, to agreement: Agreement) {
@@ -298,6 +389,10 @@ actor SyncEngine: ModelActor {
         try modelContext.delete(model: Agreement.self)
         try modelContext.delete(model: Job.self)
         try modelContext.delete(model: SyncMeta.self)
+        try modelContext.delete(model: UserProfile.self)
+        try modelContext.delete(model: AlertItem.self)
+        try modelContext.delete(model: JobDraft.self)
+        try modelContext.delete(model: Applicant.self)
         try modelContext.save()
     }
 }

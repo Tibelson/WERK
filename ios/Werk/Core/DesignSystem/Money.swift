@@ -54,3 +54,25 @@ enum PhoneMask {
         return "\(phone.prefix(6))****\(phone.suffix(3))"
     }
 }
+
+extension Money {
+    /// What a poster types → pesewas, with no floating point (AGENTS.md rule 1).
+    /// `"80"` → 8000, `"80.5"` → 8050, `"1,200.75"` → 120075. Nil when it isn't an amount.
+    static func pesewas(from text: String) -> Int? {
+        let cleaned = text.replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "GHS", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !cleaned.isEmpty else { return nil }
+        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2, let whole = parts.first, whole.allSatisfy(\.isNumber) else { return nil }
+        let cedis = whole.isEmpty ? 0 : Int(whole)
+        guard let cedis, cedis <= 1_000_000 else { return nil }
+        var fraction = 0
+        if parts.count == 2 {
+            let f = String(parts[1])
+            guard f.count <= 2, f.allSatisfy(\.isNumber) else { return nil }
+            fraction = f.isEmpty ? 0 : (Int(f.count == 1 ? f + "0" : f) ?? 0)
+        }
+        return cedis * 100 + fraction
+    }
+}
