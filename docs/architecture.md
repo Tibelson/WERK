@@ -132,7 +132,7 @@ DELETE /v1/me/devices              {token}            on sign-out
 GET  /v1/agent/workers             (agent) workers I registered, phones masked
 POST /v1/ussd/callback?key=        Africa's Talking callback (form-encoded → "CON …"/"END …")
 GET  /v1/me/applications
-GET  /v1/me/agreements
+GET  /v1/me/agreements?state=upcoming|completed|all
 GET  /v1/agreements/:id
 POST /v1/agreements/:id/complete    Idempotency-Key
 POST /v1/agreements/:id/paid        Idempotency-Key  {declaration}
@@ -160,6 +160,14 @@ from it: their payload shape is defined by whichever aggregator we get sandbox
 access to (§3), and guessing it would be worse than an explicit gap.
 
 **Payload discipline:** `fields=compact` returns only what a list row needs (~200 bytes per job). Use cursor pagination with a page size of 20 and gzip/brotli enabled.
+
+**Agreement tabs:** `/v1/me/agreements` filters before pagination. `completed`
+means both sides confirmed the work; `upcoming` means either confirmation is
+missing, including an absent completion row. This matches `completion.is_complete`
+and the mobile tabs, independently of start time, payment or open reports. Omitted
+state or `all` returns both groups; invalid states return 400. The tasks use case
+classifies bounded batches from the jobs public API, so each module reads only its
+own tables and later matches are not lost behind a page of nonmatching rows.
 
 ## 7. The USSD version
 

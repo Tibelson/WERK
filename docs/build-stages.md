@@ -190,9 +190,36 @@ Contract first (`ace19f6`), then the backend:
 - **Pagination:** every list returns at most 20 items and an opaque keyset `next_cursor`.
 - **Seed:** `npm run be:seed` (see below).
 
+### Agreement state filtering (2026-12-08)
+- `GET /v1/me/agreements?state=upcoming|completed|all` now filters before
+  pagination. Omitted state remains `all`; invalid values return 400
+  `VALIDATION_FAILED`.
+- Completed means both sides confirmed, matching `completion.is_complete` and
+  the mobile tabs. Missing/partial confirmations are upcoming, even after the
+  start time. Payment declarations and open reports do not change the grouping.
+- The tasks use case reads authorised agreements through the jobs public API
+  in batches of 100, then classifies them using its own completions table. It
+  continues until it finds a full page plus lookahead or exhausts the list.
+  Cursors retain the existing `(starts_at, id)` ordering. No migration needed.
+- Regression coverage: worker/poster isolation, absent/empty/partial completion,
+  completed work with an open dispute, defaults, invalid queries, empty lists,
+  and multi-page results after 101 nonmatches with tied timestamps.
+- Contract and architecture updated; web API types regenerated (also catching
+  up previously stale generated definitions for signed files and agent invites).
+- Verified on Windows against isolated PostgreSQL 16: **101 tests pass across
+  11 files**, including four new regression tests. `npm run api:lint`,
+  `npm run typecheck` (web + backend), `npm run be:boundaries` and
+  `git diff --check` pass. New TypeScript files pass Prettier.
+- Local test runner: from `backend/`, use
+  `node ../node_modules/vitest/vitest.mjs run --pool=threads --maxWorkers=1`
+  with `DATABASE_URL` pointing at a disposable test database. Default workers
+  stalled here; the existing lockfile also omitted the Windows Rolldown native
+  package, installed locally at matching version 1.3.4. No dependency or
+  lockfile changes were needed.
+- Scaling note: a sparse filter may scan the user's whole agreement history;
+  memory is bounded, but a dedicated read model may be needed at larger scale.
+
 ### Still open in Stage 3
-- `GET /me/agreements?state=` is accepted but not applied (every agreement is returned); clients filter
-  into tabs locally.
 - Job reminders (2 h before start) and completion prompts by SMS need a scheduler; not built.
 
 ### Seed data (`infra/seed/seed.ts`)

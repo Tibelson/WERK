@@ -12,6 +12,7 @@ import * as repo from './repo.ts';
  */
 
 export type { Completion, Report } from './repo.ts';
+export { listAgreementsByState } from './use-cases/list-agreements-by-state.ts';
 
 const confirmInput = z.object({
   agreementId: z.uuid(),

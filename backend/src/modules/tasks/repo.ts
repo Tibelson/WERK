@@ -43,6 +43,18 @@ export async function findCompletion(tx: Tx, agreementId: string): Promise<Compl
   return rows[0] ?? null;
 }
 
+/** Batch classification for agreement lists; jobs supplies the authorised ids. */
+export async function completedAgreementIds(tx: Tx, agreementIds: string[]): Promise<Set<string>> {
+  if (agreementIds.length === 0) return new Set();
+  const { rows } = await tx.query<{ agreement_id: string }>(
+    `SELECT agreement_id FROM completions
+     WHERE agreement_id = ANY($1::uuid[])
+       AND worker_confirmed_at IS NOT NULL AND poster_confirmed_at IS NOT NULL`,
+    [agreementIds],
+  );
+  return new Set(rows.map((row) => row.agreement_id));
+}
+
 /**
  * Set one side's confirmation timestamp, only if it is not already set.
  * `COALESCE` makes a repeated confirmation a no-op rather than moving the time.

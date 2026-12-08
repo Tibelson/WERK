@@ -783,7 +783,12 @@ paths:
       parameters:
         - name: state
           in: query
-          description: Drives the Applied / Upcoming / Completed tabs.
+          description: |
+            Filters before pagination. Completed means both worker and poster
+            have confirmed the work; upcoming means either confirmation is
+            missing (including agreements with no completion row). Start time,
+            payment declarations and open reports do not change this grouping.
+            Omitted or all returns both groups. Applications use /v1/me/applications.
           schema:
             type: string
             enum: [upcoming, completed, all]
@@ -802,6 +807,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Agreement' }
                   next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   # ──────────────────────────── ussd ────────────────────────────

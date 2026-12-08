@@ -469,7 +469,9 @@ export interface paths {
          *     `?key=` equal to the server's `USSD_CALLBACK_KEY`, otherwise `END` with
          *     a generic message and nothing is processed. The user is identified by
          *     `phoneNumber`; a number with no account is created as a worker with
-         *     `created_via=ussd` on first apply, never on a menu view.
+         *     `created_via=ussd` on first apply, never on a menu view. There is no
+         *     session store: the `text` path is replayed on every press, and writes
+         *     use an idempotency key derived from (`sessionId`, path).
          */
         post: operations["ussdCallback"];
         delete?: never;
@@ -561,6 +563,31 @@ export interface paths {
          *     never be cached by a service worker (`rules/web.md`).
          */
         get: operations["getVerificationImageUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/files/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Serve one private file through a signed, expiring link
+         * @description The `url` returned by `getVerificationImageUrl` points here. The token
+         *     is the authorisation (so it works in an `<img>`); it expires after a few
+         *     minutes, and the response is `Cache-Control: no-store`. An expired or
+         *     forged token is 404.
+         */
+        get: operations["getSignedFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1161,6 +1188,14 @@ export interface operations {
                     code: string;
                     /** @description Set on first sign-up only; ignored afterwards. */
                     role?: components["schemas"]["Role"];
+                    /**
+                     * @description Required when signing up with `role: agent` (agents register
+                     *     other people, so the role is invite-only; `docs/android.md` §6).
+                     *     A missing or wrong code is `403 NOT_ALLOWED` and the OTP is
+                     *     **not** consumed, so the user can retry with the right code.
+                     *     Ignored for every other role and for existing accounts.
+                     */
+                    invite_code?: string;
                 };
             };
         };
@@ -1184,6 +1219,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -1873,7 +1909,13 @@ export interface operations {
     listMyAgreements: {
         parameters: {
             query?: {
-                /** @description Drives the Applied / Upcoming / Completed tabs. */
+                /**
+                 * @description Filters before pagination. Completed means both worker and poster
+                 *     have confirmed the work; upcoming means either confirmation is
+                 *     missing (including agreements with no completion row). Start time,
+                 *     payment declarations and open reports do not change this grouping.
+                 *     Omitted or all returns both groups. Applications use /v1/me/applications.
+                 */
                 state?: "upcoming" | "completed" | "all";
                 /** @description Opaque cursor from a previous `next_cursor`. Page size is 20. */
                 cursor?: components["parameters"]["Cursor"];
@@ -1896,6 +1938,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
         };
     };
@@ -2060,6 +2103,29 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getSignedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     decideVerification: {

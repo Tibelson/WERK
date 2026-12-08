@@ -147,7 +147,13 @@ export function createRoutes(providers: Providers): Router {
     handle(async (req, res) => {
       const after = decodePageCursor(req.query.cursor);
       const body = await withTransaction(async (tx) => {
-        const rows = await jobs.listAgreementsForUser(tx, req.user!.id, PAGE_SIZE + 1, after);
+        const rows = await tasks.listAgreementsByState(
+          tx,
+          req.user!.id,
+          req.query.state,
+          PAGE_SIZE + 1,
+          after,
+        );
         const page = toPage(rows, (a) => ({ t: a.page_t, id: a.id }));
         const items = await Promise.all(
           page.items.map(async (a) => {
