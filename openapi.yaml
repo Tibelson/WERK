@@ -109,6 +109,11 @@ paths:
                     examples: ['123456']
         '400': { $ref: '#/components/responses/BadRequest' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: SMS delivery is unavailable. Wait before requesting a new code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1/auth/otp/verify:
     post:
@@ -1316,6 +1321,7 @@ components:
         - NOT_ALLOWED
         - NOT_FOUND
         - OTP_INVALID
+        - SMS_UNAVAILABLE
         - OTP_EXPIRED
         - RATE_LIMITED
         - JOB_FILLED

@@ -95,12 +95,42 @@ export async function findWorkerStats(tx: Tx, userId: string): Promise<WorkerSta
 export async function insertOtp(
   tx: Tx,
   o: { phone: string; codeHash: string; expiresAt: Date },
-): Promise<void> {
-  await tx.query('INSERT INTO otp_codes (phone, code_hash, expires_at) VALUES ($1,$2,$3)', [
+): Promise<string> {
+  const { rows } = await tx.query<{ id: string }>('INSERT INTO otp_codes (phone, code_hash, expires_at) VALUES ($1,$2,$3) RETURNING id', [
     o.phone,
     o.codeHash,
     o.expiresAt,
   ]);
+  return rows[0]!.id;
+}
+
+/** Serialise requests and verification for one number across server instances. */
+export async function lockOtpPhone(tx: Tx, phone: string): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [phone]);
+}
+
+/** Atomic IP bucket shared across instances. Only a keyed hash is retained. */
+export async function countOtpRequest(tx: Tx, keyHash: string): Promise<number> {
+  await tx.query("DELETE FROM otp_request_limits WHERE window_started_at <= now() - interval '15 minutes'");
+  const { rows } = await tx.query<{ attempts: number }>(
+    `INSERT INTO otp_request_limits (key_hash) VALUES ($1)
+     ON CONFLICT (key_hash) DO UPDATE SET attempts = otp_request_limits.attempts + 1, updated_at = now()
+     RETURNING attempts`, [keyHash],
+  );
+  return rows[0]!.attempts;
+}
+
+export async function consumeRefreshToken(tx: Tx, tokenHash: string, userId: string, expiresAt: Date) {
+  await tx.query('DELETE FROM consumed_refresh_tokens WHERE expires_at <= now()');
+  const { rowCount } = await tx.query(
+    `INSERT INTO consumed_refresh_tokens (token_hash,user_id,expires_at) VALUES ($1,$2,$3)
+     ON CONFLICT (token_hash) DO NOTHING`, [tokenHash, userId, expiresAt],
+  );
+  return rowCount === 1;
+}
+
+export async function invalidateOtps(tx: Tx, phone: string): Promise<void> {
+  await tx.query('UPDATE otp_codes SET consumed_at = now() WHERE phone = $1 AND consumed_at IS NULL', [phone]);
 }
 
 export type OtpRow = {

@@ -1,7 +1,9 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { Tx } from '../../platform/db/pool.ts';
 import { config } from '../../platform/config.ts';
+import type { SmsProvider } from '../../platform/providers/index.ts';
+import { withProviderTimeout } from '../../platform/providers/timeout.ts';
 import {
   NotFound,
   NotAllowed,
@@ -9,6 +11,8 @@ import {
   RateLimited,
   ConsentRequired,
   PhoneTaken,
+  SmsUnavailable,
+  Unauthorized,
 } from '../../platform/errors.ts';
 import { logger, maskPhone } from '../../platform/log.ts';
 import * as repo from './repo.ts';
@@ -36,12 +40,16 @@ const phoneSchema = z.string().regex(/^\+233[0-9]{9}$/, 'Enter a Ghana phone num
  * `devCode` is returned only outside production, so the mock SMS provider can
  * be used for local development and the demo without a real aggregator.
  */
-export async function requestOtp(
+async function createOtpChallenge(
   tx: Tx,
-  raw: { phone: string },
-): Promise<{ retry_after_seconds: number; devCode?: string }> {
-  const phone = phoneSchema.parse(raw.phone);
+  raw: unknown,
+  requestIp: string,
+) {
+  const { phone } = z.object({ phone: phoneSchema }).parse(raw);
   const c = config();
+  await repo.lockOtpPhone(tx, phone);
+  const ipHash = createHmac('sha256', c.JWT_SECRET).update(requestIp).digest('hex');
+  if (await repo.countOtpRequest(tx, ipHash) > c.OTP_IP_MAX_REQUESTS) throw new RateLimited();
 
   // Rate limit per number. The attempt cap on the code handles guessing; this
   // handles someone using WERK to send SMS at another person's phone.
@@ -49,7 +57,8 @@ export async function requestOtp(
   if ((await repo.countRecentOtps(tx, phone, since)) >= 5) throw new RateLimited();
 
   const code = generateCode();
-  await repo.insertOtp(tx, {
+  await repo.invalidateOtps(tx, phone);
+  const id = await repo.insertOtp(tx, {
     phone,
     codeHash: await hashCode(code),
     expiresAt: new Date(Date.now() + c.OTP_TTL_SECONDS * 1000),
@@ -59,9 +68,38 @@ export async function requestOtp(
   logger.info({ event: 'otp.requested', phone: maskPhone(phone) }, 'otp requested');
 
   return {
+    delivery: { id, phone, code },
     retry_after_seconds: 60,
     ...(c.NODE_ENV === 'production' ? {} : { devCode: code }),
   };
+}
+
+/**
+ * A short-lived delivery task runs after the hash commits; the HTTP adapter
+ * awaits its result. Codes stay in memory only, never in a durable/plaintext
+ * message queue. An interrupted request can safely request a fresh code.
+ */
+export async function requestOtp(
+  transaction: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
+  sms: SmsProvider,
+  raw: unknown,
+  requestIp: string,
+): Promise<{ retry_after_seconds: number; devCode?: string }> {
+  const challenge = await transaction((tx) => createOtpChallenge(tx, raw, requestIp));
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await withProviderTimeout(sms.send({
+        to: challenge.delivery.phone,
+        body: `Your WERK sign-in code is ${challenge.delivery.code}. Do not share it.`,
+      }));
+      return { retry_after_seconds: challenge.retry_after_seconds, devCode: challenge.devCode };
+    } catch {
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  await transaction((tx) => repo.consumeOtp(tx, challenge.delivery.id));
+  logger.warn({ event: 'otp.delivery_failed' }, 'sign-in SMS unavailable');
+  throw new SmsUnavailable();
 }
 
 const verifyInput = z.object({
@@ -96,11 +134,12 @@ export async function verifyOtp(
   raw: z.input<typeof verifyInput>,
 ): Promise<{ tokens: Awaited<ReturnType<typeof issueTokens>>; user: repo.User }> {
   const i = verifyInput.parse(raw);
+  await repo.lockOtpPhone(tx, i.phone);
 
   const otp = await repo.findLatestOtp(tx, i.phone);
   if (!otp) throw new OtpInvalid();
 
-  if (otp.expires_at.getTime() < Date.now()) throw new OtpInvalid('That code has expired.');
+  if (otp.expires_at.getTime() <= Date.now()) throw new OtpInvalid('That code has expired.');
   if (otp.attempts >= config().OTP_MAX_ATTEMPTS) throw new RateLimited();
 
   if (!(await verifyCode(i.code, otp.code_hash))) {
@@ -137,11 +176,27 @@ export async function verifyOtp(
   return { tokens: await issueTokens(user.id, user.role), user };
 }
 
+/** Expected verification failures must COMMIT the failed-attempt counter. */
+export async function verifyOtpAttempt(tx: Tx, raw: z.input<typeof verifyInput>) {
+  try {
+    return { ok: true as const, value: await verifyOtp(tx, raw) };
+  } catch (error) {
+    if (error instanceof OtpInvalid || error instanceof RateLimited) {
+      return { ok: false as const, error };
+    }
+    throw error;
+  }
+}
+
 /** Rotate a refresh token. The presented token's type is checked, not assumed. */
 export async function refreshTokens(tx: Tx, refreshToken: string) {
   const claims = await verifyToken(refreshToken, 'refresh');
   const user = await repo.findUser(tx, claims.sub);
   if (!user) throw new NotFound('That account no longer exists.');
+  const hash = createHash('sha256').update(refreshToken).digest('hex');
+  if (!(await repo.consumeRefreshToken(tx, hash, user.id, new Date(claims.exp * 1000)))) {
+    throw new Unauthorized('This refresh token has already been used. Please sign in again.');
+  }
   return { tokens: await issueTokens(user.id, user.role), user };
 }
 

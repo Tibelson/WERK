@@ -4,7 +4,7 @@ import * as jobs from '../modules/jobs/index.ts';
 /** Wipe every table between tests, keeping the schema. */
 export async function truncateAll(): Promise<void> {
   await getPool().query(`
-    TRUNCATE sync_ops, notification_log, ratings, payment_events, reports, completions,
+    TRUNCATE otp_request_limits, consumed_refresh_tokens, sync_ops, notification_log, ratings, payment_events, reports, completions,
              agreements, applications, jobs, verifications, otp_codes, audit_log,
              worker_profiles, poster_profiles, users
     RESTART IDENTITY CASCADE

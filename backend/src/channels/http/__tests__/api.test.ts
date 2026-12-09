@@ -158,9 +158,10 @@ describe('HTTP API', () => {
     expect(accepted.body.pay_amount_pesewas).toBe(8000);
     const agreementId = accepted.body.id as string;
 
-    expect(providers.sms.sent).toHaveLength(1);
-    expect(providers.sms.sent[0]!.body).toContain('GHS 80.00/shift');
-    expect(providers.sms.sent[0]!.body).toContain(created.body.short_code);
+    const acceptanceMessages = providers.sms.sent.filter((m) => m.body.includes('You got the job'));
+    expect(acceptanceMessages).toHaveLength(1);
+    expect(acceptanceMessages[0]!.body).toContain('GHS 80.00/shift');
+    expect(acceptanceMessages[0]!.body).toContain(created.body.short_code);
 
     // 5. Both sides confirm the work is done.
     for (const who of [worker, poster]) {

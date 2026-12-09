@@ -1,0 +1,67 @@
+name: Verify WERK
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-and-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: werk
+          POSTGRES_PASSWORD: werk
+          POSTGRES_DB: werk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U werk -d werk_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://werk:werk@127.0.0.1:5432/werk_test
+      JWT_SECRET: ci-only-signing-secret-not-for-deployment
+      SMS_PROVIDER: fake
+      SCHEDULER_ENABLED: "false"
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:4010
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.18.0"
+          cache: npm
+      - run: npm ci
+      - name: Check generated API types
+        run: |
+          npm run api:types
+          git diff --exit-code -- web/src/lib/api/schema.d.ts
+      - run: npm run verify
+      - run: npm run be:build
+      - run: npm run web:build
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Browser flows against the contract mock
+        shell: bash
+        run: |
+          node node_modules/@stoplight/prism-cli/dist/index.js mock openapi.yaml -p 4010 > prism.log 2>&1 &
+          MOCK_PID=$!
+          trap 'kill "$MOCK_PID" 2>/dev/null || true' EXIT
+          node --input-type=module -e 'for (let i=0; i<60; i++) { try { await fetch("http://127.0.0.1:4010/v1/jobs"); process.exit(0); } catch {} await new Promise(r => setTimeout(r, 1000)); } process.exit(1);'
+          npm run test:e2e -w web -- poster-flow.spec.ts admin-flow.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure-details
+          path: |
+            web/test-results/
+            web/playwright-report/
+            prism.log

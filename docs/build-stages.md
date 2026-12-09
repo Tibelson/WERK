@@ -1,5 +1,10 @@
 # WERK — Build Stages
 
+**Checkpoint, 2026-12-09:** paused at the user's request. Current changes are
+local and uncommitted on `codex/scheduler-auth-release`; nothing from this batch
+has been pushed. Local preview is available on port 3310 with a fake-SMS backend
+on 3301. Full production web build/browser validation is still pending.
+
 Order of work, and what "done" means at each stage. Web ships first, then the
 backend behind it, then the mobile clients.
 
@@ -144,8 +149,8 @@ Express 5 HTTP channel plus the sync channel. 37 tests pass against real Postgre
 |---|---|---|
 | 1 | Slot limit under concurrency | ✅ passing |
 | 2 | Idempotent sync | ✅ passing |
-| 3 | Offline apply → exactly one row | 🟡 **server half** passing; **Android client half** passing (Stage 5); iOS pending (Stage 6) |
-| 4 | USSD screen ≤ 160 chars | ⬜ no USSD screens exist yet (Stage 7) |
+| 3 | Offline apply → exactly one row | ✅ backend passing; Android and iOS live checks recorded in Stages 5 and 6 |
+| 4 | USSD screen ≤ 160 chars | ✅ screen tests passing (Stage 7) |
 | 5 | Payment mismatch opens a report | ✅ passing |
 
 Both critical guarantees were verified **by breaking them**, not just by
@@ -164,8 +169,8 @@ cross-module import is caught as an error by the boundary rule.
   completions). Completion changes arrive as their agreement, since the
   contract nests completion inside `Agreement`. Opening or resolving a report
   bumps the completion row so "on hold" reaches the phone.
-- `REGISTER_WORKER` is rejected with `NOT_ALLOWED` until an identity use case
-  for agent registration exists (Stage 7).
+- `REGISTER_WORKER` is implemented on main (agent-only, consent required;
+  see the full-MVP additions below).
 - Known limit: `updated_at = now()` is the transaction start time, so a
   transaction that commits after a later one can land behind a cursor already
   handed out. Rare at this scale; the fix (a commit-ordered sequence column)
@@ -219,8 +224,55 @@ Contract first (`ace19f6`), then the backend:
 - Scaling note: a sparse filter may scan the user's whole agreement history;
   memory is bounded, but a dedicated read model may be needed at larger scale.
 
-### Still open in Stage 3
-- Job reminders (2 h before start) and completion prompts by SMS need a scheduler; not built.
+### Scheduled notifications and sign-in reliability (2026-12-09)
+- Durable, opt-in scheduler (`SCHEDULER_ENABLED=true`): worker reminder two hours
+  before the start; completion prompts to unconfirmed participants 48 hours
+  after the recorded end. Unknown durations are deliberately skipped.
+- Migration `0005`: unique event keys, expiring claims for concurrent workers,
+  bounded retries with backoff, stale reminder expiry, and safe delivery logs.
+  Network calls happen outside transactions. Cancellation, confirmation and
+  disputes are rechecked before each attempt. Nine scheduler integration tests.
+- Fixed an unrecorded launch blocker: OTP request previously generated a hash
+  but never called the SMS provider. It now delivers after commit, retries once,
+  invalidates failed deliveries and returns `503 SMS_UNAVAILABLE`.
+- Wrong-code attempts now commit rather than rolling back with the error.
+  Per-phone locking enforces one-use verification and concurrent request caps.
+  Resends invalidate older challenges. Nine auth integration tests cover actual
+  HTTP behavior, production response shape, failures, expiry and races.
+- Migration `0006`: hashed-IP request buckets and consumed refresh-token hashes.
+  Refresh JWTs have unique ids; concurrent/replayed refreshes cannot reuse a token.
+- Production startup rejects short/default/reused secrets and fake SMS. Tests
+  still inject fake providers. Real SMS/USSD is not verified without a sandbox.
+- Added a compiled backend build (`npm run be:build`, then `npm run start -w backend`)
+  and repaired the migration CLI's Windows entry-point detection.
+- Node minimum is now 24.18 to match installed tools; restored 61 missing native
+  optional packages in the lockfile without upgrading any existing pinned version.
+  Vitest uses one thread worker; Playwright startup is shell-portable.
+- Added a GitHub Actions workflow for contract/type checks, lint, unit/integration
+  tests, builds and mock browser flows. Workflow execution on GitHub still needs
+  to be observed after the branch is pushed.
+- Final checkpoint validation: **122 backend tests and 44 web unit tests pass**.
+  `npm run verify`, compiled backend build, and `git diff --check` pass. A fresh
+  database smoke test verifies all six migrations, health, scheduler startup,
+  OTP sign-in and one-use refresh. Local web sign-in responds HTTP 200.
+- Clean install passed after restoring native dependencies. The subsequent web
+  production build exposed a missing Lightning CSS native dependency; its exact
+  platform records were also restored and the local development page now runs.
+  Production rebuild, full Playwright flows and a final clean install with the
+  Lightning CSS correction remain pending at this user-requested checkpoint.
+- Setup and provider-account checklist: `docs/run-and-release.md`.
+
+### Remaining release work
+- Real Africa's Talking sandbox USSD/SMS check and hosting setup (accounts unknown).
+- Android Keystore-backed tokens, SMS Retriever, real FCM and performance baseline.
+- iOS background/push refresh, low-data behavior, USSD fallback, upload background
+  handling and UI tests; requires a Mac/Xcode runner for build verification.
+- Account deletion and ID-image retention, including the retention policy for
+  agreements/reports; the app must not advertise deletion before it exists.
+- Push-first notification fallback/read receipts and seven-day admin escalation.
+- Web automatic session refresh and deployment-specific per-browser throttling
+  (server actions currently share the web server's backend IP bucket).
+- Public HTTPS deployment, device smoke tests, production signing and release review.
 
 ### Seed data (`infra/seed/seed.ts`)
 Every business row goes through the module use cases. Idempotent: it stops if its admin already exists
@@ -363,10 +415,8 @@ cd android
   elsewhere appear in *My jobs* because synced jobs carry `poster.id`.
 
 Notes
-- Until that backend branch merges, `main`'s :3001 returns 404 for `PATCH /v1/me`,
-  `/v1/me/devices` and `/v1/agent/workers`, rejects `REGISTER_WORKER` with `NOT_ALLOWED`, and
-  does not parse multipart `/v1/verifications`. The app degrades: profile edit shows an error,
-  push calls are skipped, agent rows show *Not registered*.
+- Those backend endpoints and multipart verification are now on main; the
+  branch-specific limitations from the original emulator run no longer apply.
 - *My jobs* is the `jobs` rows whose `posterId` is the user: set from `poster.id` on a synced or
   detail job, and locally right after posting.
 - Posting, accept and reject are online only (they are not sync ops); the post draft keeps the
@@ -512,11 +562,10 @@ lockup with no movement, then cross-fades.
 | Sign-out dialog stopped appearing once Profile gained two sheets | Dialog attached to the Sign Out section |
 | At the largest accessibility size the alert title wrapped a few letters per line beside the "New" capsule | Rows stack vertically at accessibility sizes (`AnyLayout`) |
 
-### Waiting on the backend reaching main
+### Backend integration status
 Everything iOS asked for in `docs/requests.md` (multipart verifications,
 `categories`/`bio` on `GET /v1/me`, `poster.id` on pulled jobs, `can_rate`
-after rating) plus `PATCH /v1/me` and `/v1/me/devices` is done on
-`claude/pensive-chandrasekhar-9b750c` (d0fc992), not yet on main.
+after rating) plus `PATCH /v1/me` and `/v1/me/devices` is merged into main.
 
 ### Not built yet
 `BGAppRefreshTask`/push-triggered refresh, Low Data Mode page size, USSD
@@ -565,7 +614,11 @@ emulator and simulator, not by this script.
 
 ---
 
-## Toolchain status on this machine
+## Original Mac toolchain status (historical)
+
+The rows below describe the original Mac session, not the current Windows
+checkout. Current Windows validation uses PostgreSQL 16 and a task-local Node
+24.18 runtime. No Android SDK or Xcode runner has been verified here.
 
 | Tool | Stage needed | State |
 |---|---|---|

@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'NOT_ALLOWED'
   | 'NOT_FOUND'
   | 'OTP_INVALID'
+  | 'SMS_UNAVAILABLE'
   | 'OTP_EXPIRED'
   | 'RATE_LIMITED'
   | 'JOB_FILLED'
@@ -64,6 +65,11 @@ export class NotFound extends DomainError {
 export class OtpInvalid extends DomainError {
   constructor(message = 'That code is not correct.') {
     super('OTP_INVALID', message, 401);
+  }
+}
+export class SmsUnavailable extends DomainError {
+  constructor() {
+    super('SMS_UNAVAILABLE', 'We could not send your sign-in code. Please wait a minute and try again.', 503);
   }
 }
 export class RateLimited extends DomainError {

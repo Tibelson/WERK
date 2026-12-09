@@ -30,7 +30,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `NEXT_PUBLIC_API_BASE_URL=${API} npx next start -p ${PORT}`,
+    command: `npx next start -p ${PORT}`,
+    env: { NEXT_PUBLIC_API_BASE_URL: API },
     url: `http://127.0.0.1:${PORT}/signin`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

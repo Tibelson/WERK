@@ -31,6 +31,7 @@ export {
   listApplicationsForJob,
   listApplicationsForWorker,
   listAgreementsForUser,
+  listReminderCandidates,
   countAccepted,
   // Change feed for GET /v1/sync/changes.
   listJobsChanged,

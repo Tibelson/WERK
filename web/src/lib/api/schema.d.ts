@@ -707,7 +707,7 @@ export interface components {
          * @description Stable enum. Branch on this, never on `message`.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED" | "PHONE_TAKEN";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "SMS_UNAVAILABLE" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED" | "PHONE_TAKEN";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -1171,6 +1171,15 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             429: components["responses"]["RateLimited"];
+            /** @description SMS delivery is unavailable. Wait before requesting a new code. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     verifyOtp: {

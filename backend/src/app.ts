@@ -5,6 +5,7 @@ import { requestId, accessLog, errorHandler } from './channels/http/middleware.t
 import { createRoutes } from './channels/http/routes.ts';
 import { createSyncRoutes } from './channels/sync/routes.ts';
 import { createUssdRoutes } from './channels/ussd/routes.ts';
+import { config } from './platform/config.ts';
 
 /**
  * Builds the application without starting a listener, so tests can drive it
@@ -14,6 +15,8 @@ export function createApp(providers: Providers = createFakeProviders()): Express
   const app = express();
 
   app.disable('x-powered-by');
+  // Set only to the actual proxy count in a deployment; never trust arbitrary X-Forwarded-For.
+  app.set('trust proxy', config().TRUST_PROXY_HOPS);
   app.use(express.json({ limit: '1mb' }));
   app.use(requestId);
   app.use(accessLog);

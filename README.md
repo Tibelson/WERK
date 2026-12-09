@@ -3,6 +3,8 @@
 Short-term work marketplace for Ghana: Android · iOS · Web · USSD/SMS · Offline.
 
 ## Start here
+- **Run and verify the current app:** `docs/run-and-release.md` (Node 24.18+, local setup, checks and release prerequisites)
+- **Current progress and remaining work:** `docs/build-stages.md`
 - **Humans:** `docs/research.md` (scope) → `docs/architecture.md` (design) → `docs/adr/` (decisions)
 - **AI coding tools:** `AGENTS.md` (all tools), `CLAUDE.md` (Claude Code)
 - **Focused sessions:** `docs/lanes.md`, e.g. `WERK_LANE=android claude`
