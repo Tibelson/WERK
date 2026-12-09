@@ -87,6 +87,11 @@ reports          id (client UUID), agreement_id, reporter_id, type[no_show|not_p
 ratings          agreement_id, rater_id, ratee_id, stars, comment
 sync_ops         idempotency_key (PK), user_id, op_type, result, created_at
 device_tokens    token (PK), user_id, platform[android|ios]   -- push; owned by notifications
+scheduled_notifications id, agreement_id, recipient_id, kind[job_reminder|completion_prompt],
+                 due_at, expires_at, next_attempt_at, status, attempts, lease_token, lease_until
+                 -- notifications-owned durable queue; unique (agreement_id, recipient_id, kind)
+otp_request_limits id, key_hash (HMAC of request IP), window_started_at, attempts -- identity
+consumed_refresh_tokens id, token_hash (SHA-256), user_id, expires_at -- identity; rejects refresh replays
 ```
 
 Store money as **integer pesewas** to avoid floating-point errors.
@@ -286,7 +291,26 @@ Store only a **hash** of the ID number plus the encrypted image. Delete images a
 | Completion prompt | Push | SMS ("Dial *XXX# option 3") |
 | Report update | Push | SMS |
 
-Users with both channels get **push first, then SMS if the push isn't opened within 15 min** for critical events only. This keeps SMS costs down.
+Target: users with both channels get **push first, then SMS if the push isn't
+opened within 15 min** for critical events only. Push/read-receipt fallback is
+not implemented yet. Current after-commit events attempt push plus SMS; the
+durable scheduler currently sends SMS only.
+
+The scheduler is opt-in (`SCHEDULER_ENABLED=true`). Its durable queue is keyed
+by agreement, recipient and kind. It reminds the worker within two hours of
+the start and prompts each unconfirmed side 48 hours after the recorded end.
+No duration means no inferred end time and no completion prompt. Completion
+prompts expire after seven days; the admin escalation is still open. Each
+attempt rechecks cancellation, recipient confirmation and open reports. Claims
+expire after a minute and provider calls are bounded to ten seconds outside DB
+transactions. Five attempts maximum, with exponential backoff. See
+`run-and-release.md` for restart behavior and delivery ambiguity after a crash.
+
+OTP delivery also runs after the hash commits. Delivery failures invalidate
+the challenge and return `503 SMS_UNAVAILABLE`. Failed guesses commit their
+attempt count; phone locks protect one-use verification and resend throttling.
+IP request buckets retain HMACs rather than raw addresses. Refreshes consume
+the old token's hash atomically; replay returns 401.
 
 ## 13. Security & privacy
 

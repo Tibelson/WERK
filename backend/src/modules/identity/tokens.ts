@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { randomUUID } from 'node:crypto';
 import { config } from '../../platform/config.ts';
 import { Unauthorized } from '../../platform/errors.ts';
 import type { Role } from './repo.ts';
@@ -12,7 +13,7 @@ import type { Role } from './repo.ts';
  * (auth-otp skill). Tier is read from the database on each request that needs it.
  */
 
-export type TokenClaims = { sub: string; role: Role; typ: 'access' | 'refresh' };
+export type TokenClaims = { sub: string; role: Role; typ: 'access' | 'refresh'; exp: number };
 
 function key(): Uint8Array {
   return new TextEncoder().encode(config().JWT_SECRET);
@@ -22,6 +23,7 @@ async function sign(sub: string, role: Role, typ: 'access' | 'refresh', ttl: num
   return new SignJWT({ role, typ })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(sub)
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(`${ttl}s`)
     .sign(key());
@@ -50,7 +52,9 @@ export async function verifyToken(
     // check, a long-lived token would authorise every request.
     if (claims.typ !== expected) throw new Unauthorized();
     if (!claims.sub) throw new Unauthorized();
-    return { sub: String(payload.sub), role: claims.role, typ: claims.typ };
+    if (!Number.isFinite(claims.exp)) throw new Unauthorized();
+    if (!['worker', 'poster', 'agent', 'admin'].includes(claims.role)) throw new Unauthorized();
+    return { sub: String(payload.sub), role: claims.role, typ: claims.typ, exp: claims.exp };
   } catch {
     throw new Unauthorized();
   }

@@ -6,7 +6,8 @@
   "description": "WERK backend — modular monolith (ADR-001).",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "start": "node --experimental-strip-types src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
     "migrate": "tsx src/platform/db/migrate.ts up",
     "migrate:status": "tsx src/platform/db/migrate.ts status",
     "seed": "tsx ../infra/seed/seed.ts",

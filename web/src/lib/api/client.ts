@@ -35,6 +35,7 @@ const ERROR_TEXT: Record<string, string> = {
   NOT_FOUND: 'That is no longer available.',
   OTP_INVALID: 'That code is not correct.',
   OTP_EXPIRED: 'That code has expired. Request a new one.',
+  SMS_UNAVAILABLE: 'We could not send your code. Please wait a minute and try again.',
   RATE_LIMITED: 'Too many tries. Please wait a moment.',
   JOB_FILLED: 'This job was filled before your application reached us.',
   SLOTS_FULL: 'All slots for this job are already filled.',

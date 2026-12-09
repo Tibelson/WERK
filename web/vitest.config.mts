@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    pool: 'threads',
+    maxWorkers: 1,
     setupFiles: ['./vitest.setup.ts'],
     // Playwright specs live in e2e/ and are run by `npm run test:e2e`.
     include: ['src/**/*.test.{ts,tsx}'],

@@ -13,6 +13,8 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OTP_IP_MAX_REQUESTS: z.coerce.number().int().positive().default(30),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   // 'silent' is a real pino level and is what tests use.
   LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SMS_PROVIDER: z.enum(['fake', 'africastalking']).default('fake'),
@@ -32,7 +34,9 @@ const schema = z.object({
   // How long an admin's signed link to an ID image lives.
   FILE_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
   // What SMS bodies tell people to dial.
-  USSD_CODE: z.string().default('*384*123#'),
+  USSD_CODE: z.string().regex(/^\*[0-9*]{1,18}#$/).default('*384*123#'),
+  SCHEDULER_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1000).max(3600000).default(60_000),
   PUSH_PROVIDER: z.enum(['fake']).default('fake'),
   IDENTITY_VERIFIER: z.enum(['mock']).default('mock'),
 });
@@ -44,6 +48,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid configuration:\n${issues}`);
+  }
+  if (parsed.data.NODE_ENV === 'production') {
+    const c = parsed.data;
+    const invalid = [
+      ...(c.JWT_SECRET.length < 32 ? ['JWT_SECRET must have at least 32 characters'] : []),
+      ...(c.STORAGE_SECRET.length < 32 || c.STORAGE_SECRET === 'dev-storage-secret-change-me'
+        ? ['STORAGE_SECRET must be an independent secret of at least 32 characters'] : []),
+      ...(c.USSD_CALLBACK_KEY.length < 24 ? ['USSD_CALLBACK_KEY must have at least 24 characters'] : []),
+      ...(c.JWT_SECRET === c.STORAGE_SECRET ? ['JWT_SECRET and STORAGE_SECRET must differ'] : []),
+    ];
+    if (invalid.length) throw new Error(`Invalid production configuration:\n${invalid.join('\n')}`);
   }
   return parsed.data;
 }

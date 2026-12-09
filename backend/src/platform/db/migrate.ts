@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { getPool, closePool } from './pool.ts';
 
@@ -78,7 +78,7 @@ export async function reset(): Promise<void> {
   await up();
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const cmd = process.argv[2] ?? 'up';
   const run = cmd === 'status' ? status : cmd === 'reset' ? reset : up;

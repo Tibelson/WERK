@@ -28,7 +28,7 @@ export function createRoutes(providers: Providers): Router {
   r.post(
     '/auth/otp/request',
     handle(async (req, res) => {
-      const result = await withTransaction((tx) => identity.requestOtp(tx, req.body));
+      const result = await identity.requestOtp(withTransaction, providers.sms, req.body, req.ip ?? 'unknown');
       // Outside production the code comes back so the demo works without a
       // real SMS aggregator; it is also sent through the fake provider so the
       // notification path itself is exercised.
@@ -39,14 +39,16 @@ export function createRoutes(providers: Providers): Router {
   r.post(
     '/auth/otp/verify',
     handle(async (req, res) => {
-      const { tokens, user } = await withTransaction((tx) =>
-        identity.verifyOtp(tx, {
+      const attempt = await withTransaction((tx) =>
+        identity.verifyOtpAttempt(tx, {
           phone: req.body?.phone,
           code: req.body?.code,
           role: req.body?.role,
           inviteCode: req.body?.invite_code,
         }),
       );
+      if (!attempt.ok) throw attempt.error;
+      const { tokens, user } = attempt.value;
       const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
       res.json({ ...tokens, user: s.me(user, stats) });
     }),

@@ -12,6 +12,9 @@ import type { Providers } from './index.ts';
  * would have been sent.
  */
 export function createProviders(c: Config): Providers {
+  if (c.NODE_ENV === 'production' && c.SMS_PROVIDER === 'fake') {
+    throw new Error('Production sign-in requires a configured SMS provider. Use development mode for fake SMS.');
+  }
   const fakes = {
     ...createFakeProviders(),
     files: new LocalEncryptedStore({ dir: c.STORAGE_DIR, secret: c.STORAGE_SECRET }),

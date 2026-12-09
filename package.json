@@ -4,7 +4,7 @@
   "private": true,
   "description": "WERK — short-term work marketplace for Ghana. Monorepo root.",
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=24.18.0"
   },
   "workspaces": [
     "web",
@@ -28,6 +28,7 @@
     "web:e2e": "npm run test:e2e -w web",
     "verify": "npm run api:lint && npm run typecheck && npm run web:lint && npm run web:test && npm run be:boundaries && npm run be:test",
     "be:dev": "npm run dev -w backend",
+    "be:build": "npm run build -w backend",
     "be:test": "npm run test -w backend",
     "be:migrate": "npm run migrate -w backend",
     "be:seed": "npm run seed -w backend",
