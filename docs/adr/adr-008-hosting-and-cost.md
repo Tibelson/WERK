@@ -148,7 +148,7 @@ For the course demo we run the same services on Render's free tier (the services
 
 ## 11. Constraints & follow-up
 
-- Set `NODE_ENV=production` so `dev_code` is never returned, plus `JWT_SECRET`, `STORAGE_SECRET`, `USSD_CALLBACK_KEY` and `AGENT_INVITE_CODE` as Render secrets. Never commit them.
+- Production is the default (`NODE_ENV` unset means production, and the server refuses to start with development secrets or the fake SMS provider). Set `JWT_SECRET`, `STORAGE_SECRET`, `USSD_CALLBACK_KEY` and `AGENT_INVITE_CODE` as Render secrets. Never commit them.
 - Set `SMS_PROVIDER=africastalking`, with `AT_USERNAME` (the production username, not `sandbox`) and `AT_API_KEY`.
 - Mount the disk at `STORAGE_DIR` so ID images survive restarts.
 - Remove Redis from `architecture.md` §3 and `infra/docker-compose.yml` (done in this change for the doc; the compose file keeps it until nothing local needs it).

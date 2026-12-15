@@ -101,7 +101,7 @@ Rating = residual risk. **H** high · **M** medium · **L** low.
 | STRIDE | Threat | Existing mitigation | Residual | R |
 |---|---|---|---|---|
 | S | Guess a 6-digit OTP | `randomInt` code; scrypt hash; 5 min TTL; 5 attempts per code; single use (`consumeOtp`) | Attempts are per code row, and 5 codes per 15 min are allowed, so 25 guesses per 15 min per phone (~0.2%/day). No per-IP cap | L |
-| S | Non-production deploy returns the code | `dev_code` only when `NODE_ENV !== 'production'` | `NODE_ENV` **defaults to `development`** (`config.ts`). A deploy that forgets it lets anyone sign in as any number | H |
+| S | Non-production deploy returns the code | `dev_code` only when `NODE_ENV !== 'production'` Fixed 15 Dec 2026: unset `NODE_ENV` means production, and production refuses to boot with development secrets or the fake SMS provider (`config.ts` `productionProblems`) | L |
 | S | SIM swap takes the account | none (phone = identity) | Inherent to OTP-only sign-in; no new-device alert, no second factor for admins | M (H for admins) |
 | S | Refresh token used as access token | `typ` claim checked in `verifyToken` | – | L |
 | S | Self-service agent sign-up | Invite code, timing-safe compare, checked after OTP proven | Wrong invite does **not** count as an OTP attempt: unlimited guesses during the 5 min the code is live. Demo code `WERK-AGENT-DEMO` applies outside production | M |
@@ -208,12 +208,12 @@ Rating = residual risk. **H** high · **M** medium · **L** low.
 
 | P | Gap | Evidence | Fix |
 |---|---|---|---|
-| 1 | Dev defaults work in production | `NODE_ENV` defaults to `development` ⇒ `dev_code` returned; `USSD_CALLBACK_KEY` and `STORAGE_SECRET` have defaults with no production check (`platform/config.ts`) | Refuse to boot with defaults when `NODE_ENV=production`; make `NODE_ENV` required |
+| 1 | ~~Dev defaults work in production~~ **Fixed 15 Dec 2026** | Unset `NODE_ENV` is now production; `productionProblems` refuses default `USSD_CALLBACK_KEY`/`STORAGE_SECRET`, a short `JWT_SECRET` and the fake SMS provider | Done |
 | 2 | USSD callback trusts `phoneNumber` behind one shared secret in a query string | `channels/ussd/routes.ts` | AT IP allowlist; rotate the key; make sure proxy logs strip the query |
 | 3 | Admin = phone OTP only | `requireRole('admin')` after OTP sign-in | Second factor or allowlisted devices for admins; alert on new admin sign-in |
 | 4 | Idempotency keys not scoped | `findStored` ignores `user_id`/`op_type`; `sync_ops` PK is the key alone | Look up by `(key, user_id)` and reject mismatched `op_type` |
 | 5 | No API rate limiting beyond OTP-per-phone | Only `countRecentOtps`; Redis unused | Per-IP and per-user limits (Redis) on `/auth/*`, `/sync`, `/verifications`, posting and accepting |
-| 6 | OTP not delivered by SMS | `requestOtp` never calls `notify`; routes comment says it does | Wire OTP SMS with per-IP + global daily caps before launch (toll fraud) |
+| 6 | ~~OTP not delivered by SMS~~ **Fixed 15 Dec 2026**; the wrong-code attempt cap now also commits | `afterOtpRequested` sends the code after commit; `verifyOtp` returns failures so the count is stored | Still add per-IP and global daily SMS caps before launch (toll fraud) |
 | 7 | Tokens not revocable | Stateless JWTs, no `jti`, refresh not rotated | Store refresh tokens (hashed) with rotation and reuse detection; sign-out revokes |
 | 8 | Android tokens in SharedPreferences | `SessionStore.kt` TODO; build-stages Stage 5 | Keystore-backed storage (as architecture §13 promises) |
 | 9 | Unsalted ID-number hash | `createHash('sha256')` | HMAC with a server-side pepper |

@@ -36,9 +36,9 @@ Both are drawn and walked through the same scenario in [ADR-001](../adr/adr-001-
 
 | Risk | Why it matters |
 |---|---|
-| Sign-in codes are never sent by SMS (`requestOtp` doesn't call the SMS provider) | Sign-in only works in development, where the code comes back in the response. Must be fixed before any deployment. |
-| The wrong-code attempt limit never takes effect (the count is rolled back with the error) | A 6-digit code can be guessed until it expires (5 minutes). |
-| `NODE_ENV` defaults to `development`, and the USSD key and storage secret have defaults | A production deploy that forgets one variable hands out sign-in codes. The server should refuse to start in production with defaults. |
+| ✅ Fixed: sign-in codes were never sent by SMS | Now sent by SMS after the code is saved, never by push and never logged. |
+| ✅ Fixed: the wrong-code attempt limit never took effect | Failed attempts (and wrong agent invite codes) now commit; the code locks after 5. |
+| ✅ Fixed: development defaults could run in production | Unset `NODE_ENV` now means production, and production refuses to start with default secrets or the fake SMS provider. |
 | Idempotency keys are not scoped to the user who sent them | A key replayed by another user returns the first user's result. |
 | No HTTP security headers, no per-IP rate limit | Standard hardening, not yet done. |
 | Admins sign in with phone + code only; tokens can't be revoked early | A SIM swap gives full admin access, including ID images. |
@@ -117,13 +117,12 @@ USSD is about 64% of the monthly cost and hosting about 17%.
 
 Prioritised; none of these change the architecture above.
 
-1. Send the sign-in code by SMS (`requestOtp` must call the SMS provider).
-1. Make the wrong-code attempt limit stick: `verifyOtp` counts the attempt and then throws inside the same transaction, so the count rolls back and codes can be guessed until they expire.
-2. Refuse to start in production with default secrets, or with `NODE_ENV` unset.
-3. Scope idempotency keys to the user who sent them.
-4. Security headers and a per-IP rate limit on the API.
-5. Android tokens in Keystore-backed storage.
-6. Delete Account on both apps and the API.
-7. Hide jobs that have already started from the job lists (backend default `from=now`, and the apps' local lists).
-8. Make the web app a PWA, as `architecture.md` §8.3 says: manifest, service worker, offline drafts.
-9. Web sign-in should refresh its token instead of sending the poster back to sign-in.
+Done on 15 Dec 2026: sign-in codes sent by SMS; the attempt limit holds; production refuses unsafe settings (tests in `sign-in-security.test.ts`).
+
+1. Scope idempotency keys to the user who sent them.
+2. Security headers and a per-IP rate limit on the API, plus a daily SMS cap (toll fraud).
+3. Android tokens in Keystore-backed storage.
+4. Delete Account on both apps and the API.
+5. Hide jobs that have already started from the job lists (backend default `from=now`, and the apps' local lists).
+6. Make the web app a PWA, as `architecture.md` §8.3 says: manifest, service worker, offline drafts.
+7. Web sign-in should refresh its token instead of sending the poster back to sign-in.

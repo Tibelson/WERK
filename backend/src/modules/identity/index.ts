@@ -33,13 +33,15 @@ const phoneSchema = z.string().regex(/^\+233[0-9]{9}$/, 'Enter a Ghana phone num
  * Returns the same shape whether or not the number is known: the response must
  * never disclose whether an account exists (auth-otp skill).
  *
- * `devCode` is returned only outside production, so the mock SMS provider can
- * be used for local development and the demo without a real aggregator.
+ * The caller sends `code` by SMS **after** this transaction commits (providers
+ * are never called inside a transaction, ADR-001) and must never log it.
+ * `devCode` is the same code, returned only outside production so local
+ * development and the demo work without a real aggregator.
  */
 export async function requestOtp(
   tx: Tx,
   raw: { phone: string },
-): Promise<{ retry_after_seconds: number; devCode?: string }> {
+): Promise<{ retry_after_seconds: number; phone: string; code: string; devCode?: string }> {
   const phone = phoneSchema.parse(raw.phone);
   const c = config();
 
@@ -60,6 +62,8 @@ export async function requestOtp(
 
   return {
     retry_after_seconds: 60,
+    phone,
+    code,
     ...(c.NODE_ENV === 'production' ? {} : { devCode: code }),
   };
 }
@@ -85,37 +89,45 @@ function inviteMatches(given: string | undefined): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+export type VerifyOtpResult =
+  | { ok: true; tokens: Awaited<ReturnType<typeof issueTokens>>; user: repo.User }
+  | { ok: false; error: OtpInvalid | RateLimited | NotAllowed };
+
 /**
  * Exchange a code for tokens, creating the user on first successful sign-in.
  *
  * A wrong code and an unknown number produce the same error, so the response
  * cannot be used to discover whether someone is registered.
+ *
+ * A failed attempt is **returned, not thrown**: throwing would roll back the
+ * transaction and with it the attempt count, so the cap would never take
+ * effect and a 6-digit code could be guessed until it expired. The caller
+ * commits, then raises `error`.
  */
-export async function verifyOtp(
-  tx: Tx,
-  raw: z.input<typeof verifyInput>,
-): Promise<{ tokens: Awaited<ReturnType<typeof issueTokens>>; user: repo.User }> {
+export async function verifyOtp(tx: Tx, raw: z.input<typeof verifyInput>): Promise<VerifyOtpResult> {
   const i = verifyInput.parse(raw);
 
   const otp = await repo.findLatestOtp(tx, i.phone);
-  if (!otp) throw new OtpInvalid();
+  if (!otp) return { ok: false, error: new OtpInvalid() };
 
-  if (otp.expires_at.getTime() < Date.now()) throw new OtpInvalid('That code has expired.');
-  if (otp.attempts >= config().OTP_MAX_ATTEMPTS) throw new RateLimited();
+  if (otp.expires_at.getTime() < Date.now()) return { ok: false, error: new OtpInvalid('That code has expired.') };
+  if (otp.attempts >= config().OTP_MAX_ATTEMPTS) return { ok: false, error: new RateLimited() };
 
   if (!(await verifyCode(i.code, otp.code_hash))) {
     await repo.bumpOtpAttempts(tx, otp.id);
     logger.warn({ event: 'otp.failed', phone: maskPhone(i.phone) }, 'otp verification failed');
-    throw new OtpInvalid();
+    return { ok: false, error: new OtpInvalid() };
   }
 
   // Agents register other people, so becoming one is invite-only. Checked
   // after the code is proven (so the invite cannot be guessed without the
-  // phone) and before it is consumed (so a typo does not burn the OTP).
+  // phone) and before it is consumed (so a typo does not burn the OTP). A wrong
+  // invite counts as an attempt, so invites cannot be guessed without limit.
   const existing = await repo.findUserByPhone(tx, i.phone);
   if (!existing && i.role === 'agent' && !inviteMatches(i.inviteCode)) {
+    await repo.bumpOtpAttempts(tx, otp.id);
     logger.warn({ event: 'otp.agent_invite_refused', phone: maskPhone(i.phone) }, 'agent sign-up without a valid invite');
-    throw new NotAllowed('That agent invite code is not right. Ask your WERK coordinator.');
+    return { ok: false, error: new NotAllowed('That agent invite code is not right. Ask your WERK coordinator.') };
   }
 
   // Single use: consume before issuing, so a replayed request cannot reuse it.
@@ -134,7 +146,7 @@ export async function verifyOtp(
     'signed in',
   );
 
-  return { tokens: await issueTokens(user.id, user.role), user };
+  return { ok: true, tokens: await issueTokens(user.id, user.role), user };
 }
 
 /** Rotate a refresh token. The presented token's type is checked, not assumed. */

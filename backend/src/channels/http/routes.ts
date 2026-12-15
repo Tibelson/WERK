@@ -12,7 +12,7 @@ import { authenticate, requireRole, handle, idempotencyKey, param } from './midd
 import * as s from './serializers.ts';
 import { PAGE_SIZE, decodePageCursor, toPage } from './paging.ts';
 import { MAX_IMAGE_BYTES, parseMultipart, readIdImage, signFileLink, verifyFileLink } from './files.ts';
-import { afterAccepted, afterRejected, afterPayment, afterReportResolved } from '../after-commit.ts';
+import { afterAccepted, afterRejected, afterPayment, afterReportResolved, afterOtpRequested } from '../after-commit.ts';
 
 /**
  * HTTP routes.
@@ -29,9 +29,12 @@ export function createRoutes(providers: Providers): Router {
     '/auth/otp/request',
     handle(async (req, res) => {
       const result = await withTransaction((tx) => identity.requestOtp(tx, req.body));
-      // Outside production the code comes back so the demo works without a
-      // real SMS aggregator; it is also sent through the fake provider so the
-      // notification path itself is exercised.
+      // Sent after the code is committed, through the configured SMS provider
+      // (the fake one in development). A failed send is logged, not returned:
+      // the response must look the same whether or not the number exists.
+      await afterOtpRequested(providers, result.phone, result.code);
+      // Outside production the code also comes back, so the demo works without
+      // a real aggregator.
       res.status(202).json({ retry_after_seconds: result.retry_after_seconds, dev_code: result.devCode });
     }),
   );
@@ -39,7 +42,7 @@ export function createRoutes(providers: Providers): Router {
   r.post(
     '/auth/otp/verify',
     handle(async (req, res) => {
-      const { tokens, user } = await withTransaction((tx) =>
+      const outcome = await withTransaction((tx) =>
         identity.verifyOtp(tx, {
           phone: req.body?.phone,
           code: req.body?.code,
@@ -47,6 +50,9 @@ export function createRoutes(providers: Providers): Router {
           inviteCode: req.body?.invite_code,
         }),
       );
+      // Raised only after the transaction committed the failed attempt.
+      if (!outcome.ok) throw outcome.error;
+      const { tokens, user } = outcome;
       const stats = await withTransaction((tx) => identity.getWorkerStats(tx, user.id));
       res.json({ ...tokens, user: s.me(user, stats) });
     }),

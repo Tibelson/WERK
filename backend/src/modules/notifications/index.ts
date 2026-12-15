@@ -22,7 +22,8 @@ export type NotifyEvent =
   | { kind: 'payment_marked'; to: { userId: string; phone: string }; jobTitle: string }
   | { kind: 'report_resolved'; to: { userId: string; phone: string }; resolution: string }
   | { kind: 'worker_registered'; to: { userId: string; phone: string }; agentName: string }
-  | { kind: 'job_details'; to: { userId: string | null; phone: string }; text: string };
+  | { kind: 'job_details'; to: { userId: string | null; phone: string }; text: string }
+  | { kind: 'otp'; to: { userId: string | null; phone: string }; code: string; ttlMinutes: number };
 
 function formatGhs(pesewas: number): string {
   return `GHS ${Math.floor(pesewas / 100)}.${String(pesewas % 100).padStart(2, '0')}`;
@@ -65,6 +66,13 @@ function render(event: NotifyEvent): { template: string; body: string } {
       return {
         template: 'report_resolved',
         body: `WERK: Your reported problem has been reviewed. ${event.resolution.slice(0, 90)}`,
+      };
+    case 'otp':
+      // The only template that carries a secret. notification_log stores the
+      // template name, never the body, so the code is not persisted either.
+      return {
+        template: 'otp',
+        body: `WERK: Your sign-in code is ${event.code}. It expires in ${event.ttlMinutes} minutes. Never share it, not even with WERK staff.`,
       };
     case 'job_details':
       return { template: 'job_details', body: `WERK: ${event.text}`.slice(0, 160) };

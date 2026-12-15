@@ -1,6 +1,7 @@
 import { withTransaction } from '../platform/db/pool.ts';
 import type { Providers } from '../platform/providers/index.ts';
 import { logger } from '../platform/log.ts';
+import { config } from '../platform/config.ts';
 import * as identity from '../modules/identity/index.ts';
 import * as jobs from '../modules/jobs/index.ts';
 import * as tasks from '../modules/tasks/index.ts';
@@ -102,6 +103,28 @@ export function afterWorkerRegistered(providers: Providers, worker: identity.Use
           kind: 'worker_registered',
           to: { userId: worker.id, phone: worker.phone },
           agentName: agent?.name ?? 'A WERK agent',
+        },
+      });
+    }),
+  );
+}
+
+/**
+ * Send a sign-in code by SMS. SMS only, never push: the code must reach the
+ * phone number being proven, not whichever device holds a session.
+ */
+export function afterOtpRequested(providers: Providers, phone: string, code: string) {
+  return safely('otp', () =>
+    withTransaction(async (tx) => {
+      const user = await identity.getUserByPhone(tx, phone);
+      await notifications.notify(tx, { sms: providers.sms }, {
+        // Each request is its own send; a retry of the same request asks for a new code anyway.
+        eventKey: `otp:${crypto.randomUUID()}`,
+        event: {
+          kind: 'otp',
+          to: { userId: user?.id ?? null, phone },
+          code,
+          ttlMinutes: Math.round(config().OTP_TTL_SECONDS / 60),
         },
       });
     }),

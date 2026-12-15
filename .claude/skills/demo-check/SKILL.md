@@ -5,7 +5,7 @@ description: Use to verify the WERK end-to-end demo works before a presentation 
 
 # Demo check (docs/architecture.md §16)
 
-Start from a clean state without wiping the shared dev database: create a fresh database (`CREATE DATABASE werk_demo`), run `npm run be:seed` against it (do not pipe its output into `head`: that kills the seed), and start a backend on a spare port pointing at it. Then run `npx tsx scripts/demo/demo-check.ts` with `DEMO_API` and `DATABASE_URL` set; it runs every step below and prints the table.
+Start from a clean state without wiping the shared dev database: create a fresh database (`CREATE DATABASE werk_demo`), run `npm run be:seed` against it (do not pipe its output into `head`: that kills the seed), and start a backend on a spare port pointing at it with `NODE_ENV=development` (an unset `NODE_ENV` means production, which refuses the development defaults). Then run `npx tsx scripts/demo/demo-check.ts` with `DEMO_API` and `DATABASE_URL` set; it runs every step below and prints the table.
 
 Run each step through the API (curl/scripts in `scripts/demo/`) and mark ✅/❌:
 

@@ -141,11 +141,12 @@ WERK uses **Option A**: phone number + 6-digit SMS OTP, a 900-second HS256 acces
 
 ## 10. Constraints & follow-up
 
-- **Known gaps in the current code** (found while writing this ADR; not yet fixed):
-  - The attempt counter is bumped inside the verify transaction, and the same transaction then throws `OtpInvalid` and **rolls back**, so the increment is never stored. Over HTTP the attempt cap does not hold; only the 300 s expiry and the 5-per-15-minute request limit bound guessing. The bump must commit independently of the rejection.
-  - `requestOtp` does not send the code through the SMS provider; sign-in currently works only through `dev_code`, that is outside production.
+- **Gaps found while writing this ADR.** Fixed on 15 Dec 2026 (`backend/src/channels/http/__tests__/sign-in-security.test.ts`):
+  - The attempt counter used to roll back with the rejection. `verifyOtp` now *returns* a failure, the transaction commits the count, and the route raises the error. A wrong agent invite counts as an attempt too.
+  - `requestOtp` did not send the code. The route now sends it by SMS after commit, through the same notifier as every other SMS; never by push, never logged.
+- **Still open:**
   - Rate limiting is per phone only; the contract and the auth-otp skill also require a per-IP limit.
-- `dev_code` must never appear when `NODE_ENV=production`. No test runs with `NODE_ENV=production` yet; add one.
+- `dev_code` must never appear in production. An unset `NODE_ENV` now *means* production, and in production the server refuses to start with development secrets or the fake SMS provider (tested).
 - `requireRole` (or an equivalent database read in the use case) must guard every privileged operation; the role in the token is a routing hint, never an authorisation answer.
 - The verification tier must never be added to the token.
 - Logs carry `maskPhone(...)` only; codes are never logged.

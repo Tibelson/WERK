@@ -5,7 +5,10 @@ import { z } from 'zod';
  * loudly here rather than as a confusing error on the first request.
  */
 const schema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  // Secure by default: unset means production. Development and the demo must
+  // say so explicitly (the npm scripts do), so a deploy that forgets this
+  // variable never hands out sign-in codes in API responses.
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
@@ -45,7 +48,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid configuration:\n${issues}`);
   }
-  return parsed.data;
+  const c = parsed.data;
+  if (c.NODE_ENV === 'production') {
+    const unsafe = productionProblems(c);
+    if (unsafe.length) {
+      throw new Error(
+        `Refusing to start in production:\n${unsafe.map((u) => `  ${u}`).join('\n')}\n` +
+          `(For local development set NODE_ENV=development; the npm scripts do.)`,
+      );
+    }
+  }
+  return c;
+}
+
+/** Settings that are fine on a laptop and dangerous on a server. */
+export function productionProblems(c: Config): string[] {
+  const problems: string[] = [];
+  if (c.USSD_CALLBACK_KEY === 'dev-ussd-key') problems.push('USSD_CALLBACK_KEY is the development default');
+  if (c.STORAGE_SECRET === 'dev-storage-secret-change-me') problems.push('STORAGE_SECRET is the development default');
+  if (c.JWT_SECRET.length < 32) problems.push('JWT_SECRET must be at least 32 characters in production');
+  if (c.SMS_PROVIDER === 'fake') problems.push('SMS_PROVIDER is fake, so sign-in codes would never reach anyone');
+  if (c.SMS_PROVIDER === 'africastalking' && !c.AT_API_KEY) problems.push('AT_API_KEY is missing');
+  return problems;
 }
 
 let cached: Config | null = null;
