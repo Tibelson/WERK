@@ -20,21 +20,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkColors
 import com.werk.core.database.AppStatus
-import com.werk.core.ui.theme.Brand500
-import com.werk.core.ui.theme.Danger700
-import com.werk.core.ui.theme.Warn700
 
 /** Application status as icon + words (accessibility-check: never colour alone). */
 @Composable
 fun ApplicationStatusLabel(status: String, modifier: Modifier = Modifier) {
     val (icon, text, color) = when (status) {
-        AppStatus.PENDING_SYNC -> Triple(Icons.Filled.Refresh, R.string.status_pending_sync, Warn700)
-        AppStatus.ACCEPTED -> Triple(Icons.Filled.CheckCircle, R.string.status_accepted, Brand500)
+        AppStatus.PENDING_SYNC -> Triple(Icons.Filled.Refresh, R.string.status_pending_sync, WerkColors.pending)
+        AppStatus.ACCEPTED -> Triple(Icons.Filled.CheckCircle, R.string.status_accepted, WerkColors.ok)
         AppStatus.REJECTED -> Triple(Icons.Filled.Close, R.string.status_rejected, MaterialTheme.colorScheme.onSurfaceVariant)
         AppStatus.WITHDRAWN -> Triple(Icons.Filled.Close, R.string.status_withdrawn, MaterialTheme.colorScheme.onSurfaceVariant)
-        AppStatus.FAILED -> Triple(Icons.Filled.Warning, R.string.status_failed, Danger700)
-        else -> Triple(Icons.Filled.Info, R.string.status_pending, MaterialTheme.colorScheme.primary)
+        AppStatus.FAILED -> Triple(Icons.Filled.Warning, R.string.status_failed, WerkColors.danger)
+        else -> Triple(Icons.Filled.Info, R.string.status_pending, WerkColors.info)
     }
     StatusLine(icon, stringResource(text), color, modifier)
 }
@@ -86,9 +84,9 @@ fun roleLabel(role: String): String = stringResource(
 fun TierBadge(tier: String, modifier: Modifier = Modifier) {
     when (tier) {
         com.werk.core.database.Tier.ID_VERIFIED ->
-            StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.tier_id_verified), Brand500, modifier)
+            StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.tier_id_verified), WerkColors.ok, modifier)
         com.werk.core.database.Tier.ID_SUBMITTED ->
-            StatusLine(Icons.Filled.Refresh, stringResource(R.string.tier_id_submitted), Warn700, modifier)
+            StatusLine(Icons.Filled.Refresh, stringResource(R.string.tier_id_submitted), WerkColors.pending, modifier)
         else -> StatusLine(Icons.Filled.Info, stringResource(R.string.tier_phone), MaterialTheme.colorScheme.onSurfaceVariant, modifier)
     }
 }

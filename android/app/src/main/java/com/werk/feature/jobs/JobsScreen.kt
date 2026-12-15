@@ -30,6 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import androidx.compose.material.icons.filled.CheckCircle
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.StatusLine
 import com.werk.core.ui.CenteredMessage
 import com.werk.core.ui.Loading
 import com.werk.core.ui.OfflineBanner
@@ -103,12 +106,7 @@ private fun JobRowItem(row: JobRow, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             if (row.applied) {
-                Text(
-                    appliedText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                StatusLine(Icons.Filled.CheckCircle, appliedText, WerkColors.info, Modifier.padding(start = 8.dp))
             }
         }
         Text(pay, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
@@ -122,24 +120,24 @@ private val sample = listOf(
     JobRow("2", "Stock count helper", 1500, "hour", "Kejetia", "2026-12-13T09:00:00Z", verified = false, applied = true),
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun JobsDataPreview() = WerkTheme { JobsScreen(JobsUiState(jobs = sample), {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun JobsOfflinePreview() = WerkTheme {
     JobsScreen(JobsUiState(jobs = sample, isOffline = true, lastUpdated = 1_765_000_000_000), {}, {})
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun JobsLoadingPreview() = WerkTheme { JobsScreen(JobsUiState(isLoading = true), {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun JobsErrorPreview() = WerkTheme { JobsScreen(JobsUiState(error = R.string.error_network), {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun JobsEmptyPreview() = WerkTheme { JobsScreen(JobsUiState(), {}, {}) }

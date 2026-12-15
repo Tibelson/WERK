@@ -19,7 +19,7 @@ export default async function ProfilePage() {
   if (error || !me) {
     return (
       <>
-        <h1 className="mb-4 text-2xl font-bold tracking-tight">Your profile</h1>
+        <h1 className="mb-4 display text-2xl">Your profile</h1>
         <ErrorState
           message={messageForError(
             asApiError(error)?.code,
@@ -37,32 +37,32 @@ export default async function ProfilePage() {
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Your profile</h1>
-      <p className="mb-6 mt-1 text-sm text-gray-600">
+      <h1 className="display text-2xl">Your profile</h1>
+      <p className="mb-6 mt-1 text-sm text-muted">
         What workers see when they look at your jobs.
       </p>
 
       <section aria-labelledby="account-heading" className="mb-8">
         <h2
           id="account-heading"
-          className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500"
+          className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted"
         >
           Account
         </h2>
-        <dl className="grid max-w-xl gap-x-8 gap-y-3 rounded-lg border border-gray-200 p-4 text-sm sm:grid-cols-2">
+        <dl className="grid max-w-xl gap-x-8 gap-y-3 card p-4 text-sm sm:grid-cols-2">
           <div>
-            <dt className="font-medium text-gray-500">Phone</dt>
-            <dd className="mt-0.5 font-mono text-gray-900">{me.phone}</dd>
+            <dt className="font-medium text-muted">Phone</dt>
+            <dd className="mt-0.5 font-mono text-paper">{me.phone}</dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Verification</dt>
+            <dt className="font-medium text-muted">Verification</dt>
             <dd className="mt-0.5">
               <VerifiedBadge tier={me.verification_tier} />
             </dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Rating from workers</dt>
-            <dd className="mt-0.5 text-gray-900">
+            <dt className="font-medium text-muted">Rating from workers</dt>
+            <dd className="mt-0.5 text-paper">
               {me.rating_avg != null ? (
                 <>
                   <span aria-hidden="true">★ {me.rating_avg.toFixed(1)}</span>
@@ -74,11 +74,11 @@ export default async function ProfilePage() {
             </dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Jobs completed</dt>
-            <dd className="mt-0.5 text-gray-900">{me.jobs_completed ?? 0}</dd>
+            <dt className="font-medium text-muted">Jobs completed</dt>
+            <dd className="mt-0.5 text-paper">{me.jobs_completed ?? 0}</dd>
           </div>
         </dl>
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           Your phone number is how you sign in, so it cannot be changed here.
         </p>
       </section>
@@ -86,7 +86,7 @@ export default async function ProfilePage() {
       <section aria-labelledby="edit-heading">
         <h2
           id="edit-heading"
-          className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500"
+          className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted"
         >
           Edit details
         </h2>

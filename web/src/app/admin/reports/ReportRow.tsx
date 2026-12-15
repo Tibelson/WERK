@@ -27,7 +27,7 @@ export function ReportRow({ report: initial }: { report: Report }) {
   const open = report.status === 'open' && !state.ok;
 
   return (
-    <li className="border-b border-gray-100 py-4">
+    <li className="card mb-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -44,23 +44,23 @@ export function ReportRow({ report: initial }: { report: Report }) {
               </Badge>
             )}
           </div>
-          <p className="mt-2 font-mono text-xs text-gray-500">
+          <p className="mt-2 font-mono text-xs text-muted">
             agreement {report.agreement_id.slice(0, 8)} · reported by{' '}
             {report.reporter_id.slice(0, 8)}
           </p>
           {report.details ? (
-            <p className="mt-2 max-w-prose whitespace-pre-line text-sm text-gray-800">
+            <p className="mt-2 max-w-prose whitespace-pre-line text-sm text-paper">
               {report.details}
             </p>
           ) : null}
           {report.resolution ? (
-            <p className="mt-2 max-w-prose rounded bg-ok-50 p-2 text-sm text-ok-700">
+            <p className="mt-2 max-w-prose rounded-[14px] bg-charcoal px-3 py-2 text-sm text-ok">
               <span className="font-medium">Resolution: </span>
               {report.resolution}
             </p>
           ) : null}
         </div>
-        <p className="shrink-0 text-sm text-gray-600">
+        <p className="shrink-0 text-sm text-muted">
           {new Intl.DateTimeFormat('en-GB', {
             day: 'numeric',
             month: 'short',
@@ -72,12 +72,12 @@ export function ReportRow({ report: initial }: { report: Report }) {
       </div>
 
       {open ? (
-        <form action={action} className="mt-3 rounded-md bg-gray-50 p-3">
+        <form action={action} className="mt-3 rounded-[14px] bg-charcoal p-3">
           <input type="hidden" name="report_id" value={report.id} />
-          <label htmlFor={`res-${report.id}`} className="block text-sm font-medium text-gray-900">
+          <label htmlFor={`res-${report.id}`} className="block text-sm font-medium text-paper">
             What was decided?
           </label>
-          <p id={`res-hint-${report.id}`} className="mb-1 text-xs text-gray-500">
+          <p id={`res-hint-${report.id}`} className="mb-1 text-xs text-muted">
             Both sides may rely on this. Say what you checked and what the outcome is.
           </p>
           <textarea
@@ -86,12 +86,12 @@ export function ReportRow({ report: initial }: { report: Report }) {
             rows={2}
             required
             aria-describedby={`res-hint-${report.id}`}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="field text-sm"
           />
           <button
             type="submit"
             disabled={pending}
-            className="mt-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+            className="btn-primary mt-2 text-sm"
           >
             {pending ? 'Saving…' : 'Resolve report'}
           </button>
@@ -101,7 +101,7 @@ export function ReportRow({ report: initial }: { report: Report }) {
       {state.error || state.ok ? (
         <p
           role={state.error ? 'alert' : 'status'}
-          className={`mt-2 text-sm ${state.error ? 'text-danger-700' : 'text-ok-700'}`}
+          className={`mt-2 text-sm ${state.error ? 'text-danger' : 'text-ok'}`}
         >
           {state.error ?? state.ok}
         </p>

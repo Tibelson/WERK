@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkPrimaryButton
 import com.werk.core.database.AppStatus
 import com.werk.core.database.ApplicationEntity
 import com.werk.core.database.JobEntity
@@ -116,9 +116,7 @@ private fun JobBody(job: JobEntity, state: JobDetailUiState, onApply: () -> Unit
             if (app.status == AppStatus.FAILED) Text(reasonText(app.syncError))
         }
         if (state.canApply) {
-            Button(onClick = onApply, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.apply))
-            }
+            WerkPrimaryButton(stringResource(R.string.apply), onClick = onApply)
         } else if (app == null && job.slotsRemaining <= 0) {
             Text(stringResource(R.string.job_full))
         }
@@ -132,11 +130,11 @@ private val previewJob = JobEntity(
     posterName = "Mensah Chop Bar", hasDetail = true,
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun DetailPreview() = WerkTheme { JobDetailScreen(JobDetailUiState(job = previewJob, isLoading = false), {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun DetailPendingPreview() = WerkTheme {
     JobDetailScreen(
@@ -148,10 +146,10 @@ private fun DetailPendingPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun DetailLoadingPreview() = WerkTheme { JobDetailScreen(JobDetailUiState(), {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun DetailMissingPreview() = WerkTheme { JobDetailScreen(JobDetailUiState(isLoading = false), {}, {}) }

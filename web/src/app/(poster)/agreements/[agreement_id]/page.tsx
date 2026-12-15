@@ -56,15 +56,15 @@ export default async function AgreementPage({
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-3 text-sm">
-        <Link href="/jobs" className="text-brand-700 underline-offset-2 hover:underline">
+        <Link href="/jobs" className="text-copper underline-offset-2 hover:underline">
           ← My jobs
         </Link>
       </nav>
 
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{data.job_title ?? 'Agreement'}</h1>
-          <p className="mt-1 text-sm text-gray-600">
+          <h1 className="display text-2xl">{data.job_title ?? 'Agreement'}</h1>
+          <p className="mt-1 text-sm text-muted">
             Agreed {formatWhen(data.accepted_at)}
             {data.short_code ? (
               <>
@@ -92,29 +92,29 @@ export default async function AgreementPage({
       {/* The frozen snapshot. These are the terms a dispute is settled on, so
           they are presented as a record, not as editable fields. */}
       <section aria-labelledby="terms-heading" className="mb-8">
-        <h2 id="terms-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <h2 id="terms-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
           Agreed terms
         </h2>
-        <dl className="grid gap-x-8 gap-y-3 rounded-lg border border-gray-200 p-4 text-sm sm:grid-cols-2">
+        <dl className="grid gap-x-8 gap-y-3 card p-4 text-sm sm:grid-cols-2">
           <div>
-            <dt className="font-medium text-gray-500">Pay</dt>
+            <dt className="font-medium text-muted">Pay</dt>
             <dd className="mt-0.5">
               <Pay pesewas={data.pay_amount_pesewas} unit={data.pay_unit} />
             </dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Starts</dt>
-            <dd className="mt-0.5 text-gray-900">{formatWhen(data.starts_at)}</dd>
+            <dt className="font-medium text-muted">Starts</dt>
+            <dd className="mt-0.5 text-paper">{formatWhen(data.starts_at)}</dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Where</dt>
-            <dd className="mt-0.5 text-gray-900">{data.location_text ?? '—'}</dd>
+            <dt className="font-medium text-muted">Where</dt>
+            <dd className="mt-0.5 text-paper">{data.location_text ?? '—'}</dd>
           </div>
           <div>
-            <dt className="font-medium text-gray-500">Worker contact</dt>
-            <dd className="mt-0.5 text-gray-900">
+            <dt className="font-medium text-muted">Worker contact</dt>
+            <dd className="mt-0.5 text-paper">
               {data.contact_phone ? (
-                <a href={`tel:${data.contact_phone}`} className="text-brand-700 underline">
+                <a href={`tel:${data.contact_phone}`} className="text-copper underline">
                   Call the worker
                 </a>
               ) : (
@@ -123,14 +123,14 @@ export default async function AgreementPage({
             </dd>
           </div>
         </dl>
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           These terms were frozen when you accepted the worker. Editing the job later does not
           change them.
         </p>
       </section>
 
       <section aria-labelledby="progress-heading" className="mb-8">
-        <h2 id="progress-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <h2 id="progress-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
           Progress
         </h2>
         <ul className="space-y-2 text-sm">
@@ -142,7 +142,7 @@ export default async function AgreementPage({
       </section>
 
       <section aria-labelledby="actions-heading">
-        <h2 id="actions-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <h2 id="actions-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
           What now
         </h2>
         <AgreementActions
@@ -157,7 +157,7 @@ export default async function AgreementPage({
         <section aria-labelledby="rating-heading" className="mt-8">
           <h2
             id="rating-heading"
-            className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500"
+            className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted"
           >
             Rate the worker
           </h2>
@@ -165,8 +165,8 @@ export default async function AgreementPage({
             // One key per page render = one per rating intent; retries reuse it.
             <RatingForm agreementId={agreement_id} idempotencyKey={newIdempotencyKey()} />
           ) : (
-            <p className="text-sm text-gray-700">
-              <span aria-hidden="true" className="text-ok-700">
+            <p className="text-sm text-paper">
+              <span aria-hidden="true" className="text-ok">
                 ✓{' '}
               </span>
               You have rated this worker. Thank you.
@@ -183,10 +183,10 @@ function ConfirmLine({ label, at }: { label: string; at?: string | null }) {
   const done = !!at;
   return (
     <li className="flex items-start gap-2">
-      <span aria-hidden="true" className={done ? 'text-ok-700' : 'text-gray-400'}>
+      <span aria-hidden="true" className={done ? 'text-ok' : 'text-muted'}>
         {done ? '✓' : '○'}
       </span>
-      <span className={done ? 'text-gray-900' : 'text-gray-500'}>
+      <span className={done ? 'text-paper' : 'text-muted'}>
         {label}
         <span className="sr-only">{done ? ' — done' : ' — not yet'}</span>
       </span>

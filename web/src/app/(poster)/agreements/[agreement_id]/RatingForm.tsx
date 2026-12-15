@@ -23,7 +23,7 @@ export function RatingForm({
 
   if (state.ok) {
     return (
-      <p role="status" className="text-sm text-ok-700">
+      <p role="status" className="text-sm text-ok">
         {state.ok}
       </p>
     );
@@ -35,14 +35,14 @@ export function RatingForm({
       <input type="hidden" name="idempotency_key" value={idempotencyKey} />
 
       <fieldset aria-describedby={state.field === 'stars' ? 'stars-error' : undefined}>
-        <legend className="text-sm font-medium text-gray-900">How did the worker do?</legend>
+        <legend className="text-sm font-medium text-paper">How did the worker do?</legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {LABELS.map((label, i) => {
             const n = i + 1;
             return (
               <label
                 key={n}
-                className="flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-300 px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600"
+                className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[14px] border border-charcoal bg-surface px-3 py-2 text-sm text-paper has-[:checked]:border-2 has-[:checked]:border-copper has-[:checked]:font-bold has-[:checked]:text-copper has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-copper"
               >
                 <input type="radio" name="stars" value={n} required className="sr-only" />
                 <span aria-hidden="true">{'★'.repeat(n)}</span>
@@ -57,7 +57,7 @@ export function RatingForm({
       </fieldset>
 
       <div>
-        <label htmlFor="comment" className="block text-sm font-medium text-gray-900">
+        <label htmlFor="comment" className="block text-sm font-medium text-paper">
           Comment (optional)
         </label>
         <textarea
@@ -67,7 +67,7 @@ export function RatingForm({
           maxLength={500}
           aria-invalid={state.field === 'comment' || undefined}
           aria-describedby={state.field === 'comment' ? 'comment-error' : undefined}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="field text-sm"
         />
         <FieldError id="comment-error" show={state.field === 'comment'} message={state.error} />
       </div>
@@ -75,13 +75,13 @@ export function RatingForm({
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+        className="btn-primary text-sm"
       >
         {pending ? 'Saving…' : 'Send rating'}
       </button>
 
       {state.error && !state.field ? (
-        <p role="alert" className="text-sm text-danger-700">
+        <p role="alert" className="text-sm text-danger">
           {state.error}
         </p>
       ) : null}

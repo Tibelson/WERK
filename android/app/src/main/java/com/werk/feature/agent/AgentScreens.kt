@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -50,6 +49,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import androidx.compose.foundation.shape.CircleShape
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.theme.Surface
 import com.werk.core.database.RegisteredWorkerEntity
 import com.werk.core.database.WorkerStatus
 import com.werk.core.ui.CenteredMessage
@@ -58,10 +61,6 @@ import com.werk.core.ui.OfflineBanner
 import com.werk.core.ui.SectionHeading
 import com.werk.core.ui.StatusLine
 import com.werk.core.ui.categoryLabel
-import com.werk.core.ui.theme.Brand500
-import com.werk.core.ui.theme.Danger700
-import com.werk.core.ui.theme.Warn50
-import com.werk.core.ui.theme.Warn700
 import com.werk.core.ui.theme.WerkTheme
 import com.werk.feature.profile.CategoryChips
 
@@ -79,10 +78,10 @@ fun AgentScreen(state: AgentUiState, onRefresh: () -> Unit, onRegister: () -> Un
             if (state.isOffline) OfflineBanner(state.lastUpdated)
             if (state.waiting > 0) {
                 Row(
-                    Modifier.fillMaxWidth().background(Warn50).padding(16.dp, 10.dp),
+                    Modifier.fillMaxWidth().background(Surface).padding(16.dp, 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatusLine(Icons.Filled.Refresh, pluralStringResource(R.plurals.agent_waiting, state.waiting, state.waiting), Warn700)
+                    StatusLine(Icons.Filled.Refresh, pluralStringResource(R.plurals.agent_waiting, state.waiting, state.waiting), WerkColors.pending)
                 }
             }
             state.error?.let { Text(stringResource(it), Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.error) }
@@ -101,6 +100,7 @@ fun AgentScreen(state: AgentUiState, onRefresh: () -> Unit, onRegister: () -> Un
             onClick = onRegister,
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
             text = { Text(stringResource(R.string.agent_register)) },
+            shape = CircleShape,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -117,11 +117,11 @@ private fun WorkerRow(w: RegisteredWorkerEntity, onDismiss: (String) -> Unit) {
         val cats = w.categories.split(',').filter { it.isNotBlank() }
         if (cats.isNotEmpty()) Text(cats.map { categoryLabel(it) }.joinToString(", "), style = MaterialTheme.typography.bodySmall)
         when (w.status) {
-            WorkerStatus.PENDING_SYNC -> StatusLine(Icons.Filled.Refresh, stringResource(R.string.status_pending_sync), Warn700)
-            WorkerStatus.PENDING_CONFIRMATION -> StatusLine(Icons.Filled.Info, stringResource(R.string.agent_pending_confirmation), MaterialTheme.colorScheme.primary)
-            WorkerStatus.ACTIVE -> StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.agent_active), Brand500)
+            WorkerStatus.PENDING_SYNC -> StatusLine(Icons.Filled.Refresh, stringResource(R.string.status_pending_sync), WerkColors.pending)
+            WorkerStatus.PENDING_CONFIRMATION -> StatusLine(Icons.Filled.Info, stringResource(R.string.agent_pending_confirmation), WerkColors.info)
+            WorkerStatus.ACTIVE -> StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.agent_active), WerkColors.ok)
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusLine(Icons.Filled.Warning, stringResource(R.string.agent_failed, registerReason(w.reason)), Danger700, Modifier.weight(1f))
+                StatusLine(Icons.Filled.Warning, stringResource(R.string.agent_failed, registerReason(w.reason)), WerkColors.danger, Modifier.weight(1f))
                 TextButton(onClick = { onDismiss(w.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.dismiss)) }
             }
         }
@@ -189,9 +189,7 @@ fun RegisterWorkerScreen(state: RegisterUiState, actions: RegisterActions) {
                 Text(stringResource(R.string.agent_consent), Modifier.padding(start = 8.dp))
             }
             Err(RegField.CONSENT, state)
-            Button(onClick = actions.onSave, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.agent_save))
-            }
+            WerkPrimaryButton(stringResource(R.string.agent_save), onClick = actions.onSave, enabled = !state.isSaving)
             Text(
                 stringResource(R.string.agent_offline_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -211,7 +209,7 @@ private fun Field(value: String, label: Int, onChange: (String) -> Unit, error: 
 
 @Composable
 private fun Err(f: RegField, s: RegisterUiState) {
-    if (f in s.errors) Text(stringResource(f.message), color = Danger700, style = MaterialTheme.typography.bodySmall)
+    if (f in s.errors) Text(stringResource(f.message), color = WerkColors.danger, style = MaterialTheme.typography.bodySmall)
 }
 
 private val previewWorkers = listOf(
@@ -220,15 +218,15 @@ private val previewWorkers = listOf(
     RegisteredWorkerEntity("3", "Efua Asante", "+23355****890", "Bantama", "retail", WorkerStatus.FAILED, "PHONE_TAKEN", ""),
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun AgentPreview() = WerkTheme { AgentScreen(AgentUiState(previewWorkers, waiting = 1, isLoading = false, isOffline = true), {}, {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun AgentEmptyPreview() = WerkTheme { AgentScreen(AgentUiState(isLoading = false), {}, {}, {}) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun RegisterPreview() = WerkTheme {
     RegisterWorkerScreen(RegisterUiState(name = "Akosua", phone = "024", errors = setOf(RegField.PHONE, RegField.CONSENT)), RegisterActions())

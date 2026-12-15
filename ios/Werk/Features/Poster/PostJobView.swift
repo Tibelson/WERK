@@ -125,7 +125,7 @@ private struct PostJobForm: View {
             }
             Section {
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger)
                 }
                 if problems.isEmpty {
                     Label("Ready to post. Your draft is saved on this phone.", systemImage: "checkmark.circle")

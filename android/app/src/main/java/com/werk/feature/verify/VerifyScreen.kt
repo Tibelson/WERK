@@ -20,14 +20,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -50,11 +48,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkOutlinedButton
+import com.werk.core.ui.theme.WerkColors
 import com.werk.core.ui.OfflineBanner
 import com.werk.core.ui.SectionHeading
 import com.werk.core.ui.StatusLine
-import com.werk.core.ui.theme.Brand500
-import com.werk.core.ui.theme.Danger700
 import com.werk.core.ui.theme.WerkTheme
 
 data class VerifyActions(
@@ -123,18 +124,18 @@ fun VerifyScreen(state: VerifyUiState, actions: VerifyActions) {
             )
             SectionHeading(stringResource(R.string.verify_photo))
             if (state.photoBytes != null) {
-                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.verify_photo_ready, state.photoBytes / 1024), Brand500)
+                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.verify_photo_ready, state.photoBytes / 1024), WerkColors.ok)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                WerkOutlinedButton(
                     onClick = {
-                        val uri = actions.newCaptureUri() ?: return@OutlinedButton
+                        val uri = actions.newCaptureUri() ?: return@WerkOutlinedButton
                         pending = uri.toString()
                         camera.launch(uri)
                     },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.verify_take_photo)) }
-                OutlinedButton(
+                WerkOutlinedButton(
                     onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(stringResource(R.string.verify_choose_photo)) }
@@ -148,16 +149,16 @@ fun VerifyScreen(state: VerifyUiState, actions: VerifyActions) {
                 Text(stringResource(R.string.verify_consent), Modifier.padding(start = 8.dp))
             }
             state.error?.let {
-                Text(stringResource(it), color = Danger700, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(stringResource(it), color = WerkColors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            Button(
+            WerkPrimaryButton(
+                stringResource(R.string.verify_submit),
                 onClick = actions.onSubmit,
                 enabled = state.canSubmit,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                if (state.isWorking) CircularProgressIndicator(Modifier.padding(end = 8.dp).heightIn(max = 20.dp), strokeWidth = 2.dp)
-                Text(stringResource(R.string.verify_submit))
-            }
+                leading = if (state.isWorking) {
+                    { CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp) }
+                } else null,
+            )
             Text(
                 stringResource(R.string.verify_privacy),
                 style = MaterialTheme.typography.bodySmall,
@@ -167,13 +168,13 @@ fun VerifyScreen(state: VerifyUiState, actions: VerifyActions) {
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun VerifyPreview() = WerkTheme {
     VerifyScreen(VerifyUiState(idNumber = "GHA-123456789-0", photoBytes = 140_000, consent = true), VerifyActions())
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun VerifyOfflinePreview() = WerkTheme {
     VerifyScreen(VerifyUiState(isOffline = true, error = R.string.error_network_action), VerifyActions())

@@ -22,7 +22,7 @@ export function ApplicantList({
   );
   return (
     <>
-      <ul className="border-t border-gray-200">
+      <ul>
         {list.items.map((a) => (
           <ApplicantRow key={a.application_id} applicant={a} jobId={jobId} />
         ))}

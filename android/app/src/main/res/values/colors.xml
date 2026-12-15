@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#1A7A43</color>
+    <!-- design/tokens.json; Compose colours live in core/ui/theme/Theme.kt. -->
+    <color name="ink">#060708</color>
 </resources>

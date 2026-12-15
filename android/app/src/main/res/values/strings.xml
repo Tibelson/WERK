@@ -2,6 +2,14 @@
 <resources>
     <string name="app_name">WERK</string>
 
+    <!-- Brand lockup (design/tokens.json). Real text, never an image. -->
+    <string name="wordmark_wer" translatable="false">WER</string>
+    <string name="wordmark_k" translatable="false">K</string>
+    <string name="tagline_work">WORK</string>
+    <string name="tagline_earn">EARN</string>
+    <string name="tagline_grow">GROW</string>
+    <string name="brand_lockup_cd">WERK. Work, earn, grow.</string>
+
     <!-- Navigation -->
     <string name="nav_jobs">Jobs</string>
     <string name="nav_my_work">My work</string>
@@ -79,7 +87,7 @@
     <string name="job_full">This job is full.</string>
 
     <!-- Status labels (always text + icon, never colour alone) -->
-    <string name="status_pending_sync">Pending sync</string>
+    <string name="status_pending_sync">Waiting to send</string>
     <string name="status_pending">Sent · waiting for the poster</string>
     <string name="status_accepted">Accepted</string>
     <string name="status_rejected">Not selected</string>
@@ -95,7 +103,7 @@
     <string name="empty_upcoming">No upcoming work. Accepted jobs show here.</string>
     <string name="empty_completed">No completed jobs yet.</string>
     <string name="call_poster">Call poster</string>
-    <string name="confirm_done">Confirm done</string>
+    <string name="confirm_done">Confirm job done</string>
     <string name="confirmed_done">You confirmed the work is done</string>
     <string name="poster_confirmed">The poster confirmed the work is done</string>
     <string name="waiting_poster">Waiting for the poster to confirm</string>
@@ -103,9 +111,9 @@
     <string name="got_paid">I was paid</string>
     <string name="not_paid">Not paid</string>
     <string name="paid_confirmed">You confirmed you were paid</string>
-    <string name="report_problem">Report problem</string>
+    <string name="report_problem">Report a problem</string>
     <string name="report_open">A problem is being reviewed. Completion is on hold.</string>
-    <string name="op_pending">%1$s · pending sync</string>
+    <string name="op_pending">%1$s · waiting to send</string>
     <string name="op_rejected">Couldn\'t send %1$s: %2$s</string>
     <string name="dismiss">Dismiss</string>
     <string name="sent_ok">Sent ✓</string>

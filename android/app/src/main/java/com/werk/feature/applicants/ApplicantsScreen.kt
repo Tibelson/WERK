@@ -12,13 +12,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkOutlinedButton
+import com.werk.core.ui.theme.WerkPrimaryButton
 import com.werk.core.database.AppStatus
 import com.werk.core.database.ApplicantEntity
 import com.werk.core.database.JobEntity
@@ -110,12 +110,8 @@ private fun ApplicantRow(a: ApplicantEntity, state: ApplicantsUiState, actions: 
         if (a.status != AppStatus.PENDING) ApplicationStatusLabel(a.status)
         if (a.status == AppStatus.PENDING) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { actions.onAccept(a.applicationId) },
-                    enabled = state.canAccept,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(stringResource(if (state.busyId == a.applicationId) R.string.working else R.string.accept)) }
-                OutlinedButton(
+                WerkPrimaryButton(stringResource(if (state.busyId == a.applicationId) R.string.working else R.string.accept), onClick = { actions.onAccept(a.applicationId) }, enabled = state.canAccept, fullWidth = false)
+                WerkOutlinedButton(
                     onClick = { actions.onReject(a.applicationId) },
                     enabled = !state.isOffline && state.busyId == null,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -127,7 +123,7 @@ private fun ApplicantRow(a: ApplicantEntity, state: ApplicantsUiState, actions: 
 
 private val previewJob = JobEntity("1", "Weekend waiter", "hospitality", 8050, "shift", "Adum", "2026-12-12T08:00:00Z", 1, false, "J4821")
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun ApplicantsPreview() = WerkTheme {
     ApplicantsScreen(
@@ -142,6 +138,6 @@ private fun ApplicantsPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun ApplicantsEmptyPreview() = WerkTheme { ApplicantsScreen(ApplicantsUiState(job = previewJob, isLoading = false, isOffline = true), ApplicantsActions()) }

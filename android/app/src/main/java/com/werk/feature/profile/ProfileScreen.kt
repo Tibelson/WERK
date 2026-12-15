@@ -15,14 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkOutlinedButton
+import com.werk.core.ui.theme.WerkPrimaryButton
 import com.werk.core.auth.maskPhone
 import com.werk.core.data.ProfileEdit
 import com.werk.core.database.CATEGORIES
@@ -87,13 +87,13 @@ fun ProfileScreen(state: ProfileUiState, actions: ProfileActions) {
             } else {
                 Details(state, actions)
                 if (state.pendingOps > 0) Text(stringResource(R.string.profile_pending_ops, state.pendingOps))
-                OutlinedButton(onClick = actions.onSyncNow, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                WerkOutlinedButton(onClick = actions.onSyncNow, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.sync_now))
                 }
-                OutlinedButton(onClick = actions.onUseUssd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                WerkOutlinedButton(onClick = actions.onUseUssd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.use_ussd))
                 }
-                OutlinedButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                WerkOutlinedButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.sign_out))
                 }
                 Text(
@@ -136,9 +136,7 @@ private fun Details(state: ProfileUiState, actions: ProfileActions) {
     SectionHeading(stringResource(R.string.profile_verification))
     TierBadge(state.tier)
     if (state.tier == Tier.PHONE) {
-        Button(onClick = actions.onVerify, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.verify_my_id))
-        }
+        WerkPrimaryButton(stringResource(R.string.verify_my_id), onClick = actions.onVerify)
     }
     SectionHeading(stringResource(R.string.profile_area))
     Text(me?.area ?: notSet, style = MaterialTheme.typography.bodyLarge)
@@ -189,9 +187,7 @@ private fun EditForm(edit: ProfileEdit, role: String, saving: Boolean, actions: 
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = actions.onSave, enabled = !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.profile_save))
-        }
+        WerkPrimaryButton(stringResource(R.string.profile_save), onClick = actions.onSave, enabled = !saving, fullWidth = false)
         TextButton(onClick = actions.onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.cancel))
         }
@@ -224,13 +220,13 @@ private val previewMe = MeEntity(
     area = "Adum", categories = "hospitality,events", bio = "Two years serving at events.", ratingAvg = 4.6, jobsCompleted = 7,
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun ProfilePreview() = WerkTheme {
     ProfileScreen(ProfileUiState(me = previewMe, phone = previewMe.phone, pendingOps = 2, server = "http://10.0.2.2:3001"), ProfileActions())
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun ProfileEditPreview() = WerkTheme {
     ProfileScreen(
@@ -239,6 +235,6 @@ private fun ProfileEditPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun ProfileLoadingPreview() = WerkTheme { ProfileScreen(ProfileUiState(isOffline = true, isLoading = true), ProfileActions()) }

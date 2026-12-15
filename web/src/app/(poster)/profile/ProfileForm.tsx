@@ -10,7 +10,7 @@ export function ProfileForm({ name, area }: { name: string; area: string }) {
   const saved = { name: state.me?.name ?? name, area: state.me?.area ?? area };
 
   const inputClass =
-    'w-full rounded-md border border-gray-300 px-3 py-2 text-base aria-[invalid=true]:border-danger-700';
+    'field text-base';
 
   return (
     <form action={action} className="max-w-md space-y-4" noValidate>
@@ -18,10 +18,10 @@ export function ProfileForm({ name, area }: { name: string; area: string }) {
       <input type="hidden" name="was_area" value={saved.area} />
 
       <div>
-        <label htmlFor="name" className="block text-sm font-medium text-gray-900">
+        <label htmlFor="name" className="block text-sm font-medium text-paper">
           Name or business name
         </label>
-        <p id="name-hint" className="mb-1 text-xs text-gray-500">
+        <p id="name-hint" className="mb-1 text-xs text-muted">
           Workers see this on your jobs.
         </p>
         <input
@@ -38,10 +38,10 @@ export function ProfileForm({ name, area }: { name: string; area: string }) {
       </div>
 
       <div>
-        <label htmlFor="area" className="block text-sm font-medium text-gray-900">
+        <label htmlFor="area" className="block text-sm font-medium text-paper">
           Area
         </label>
-        <p id="area-hint" className="mb-1 text-xs text-gray-500">
+        <p id="area-hint" className="mb-1 text-xs text-muted">
           The town or neighbourhood you usually hire in, e.g. Adum.
         </p>
         <input
@@ -59,7 +59,7 @@ export function ProfileForm({ name, area }: { name: string; area: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+        className="btn-primary text-sm"
       >
         {pending ? 'Saving…' : 'Save changes'}
       </button>
@@ -67,7 +67,7 @@ export function ProfileForm({ name, area }: { name: string; area: string }) {
       {(state.error && !state.field) || state.ok ? (
         <p
           role={state.error ? 'alert' : 'status'}
-          className={`text-sm ${state.error ? 'text-danger-700' : 'text-ok-700'}`}
+          className={`text-sm ${state.error ? 'text-danger' : 'text-ok'}`}
         >
           {state.error ?? state.ok}
         </p>

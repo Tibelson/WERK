@@ -14,9 +14,9 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-gray-300 px-6 py-10 text-center">
-      <p className="text-base font-medium text-gray-900">{title}</p>
-      {body ? <p className="mx-auto mt-1 max-w-prose text-sm text-gray-600">{body}</p> : null}
+    <div className="card border border-dashed border-charcoal px-6 py-10 text-center">
+      <p className="text-base font-medium text-paper">{title}</p>
+      {body ? <p className="mx-auto mt-1 max-w-prose text-sm text-muted">{body}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
@@ -26,9 +26,14 @@ export function ErrorState({ message, retry }: { message: string; retry?: React.
   return (
     <div
       role="alert"
-      className="rounded-lg border border-danger-700/30 bg-danger-50 px-4 py-3 text-sm text-danger-700"
+      className="card border border-danger/40 px-4 py-3 text-sm text-danger"
     >
-      <p className="font-medium">{message}</p>
+      <p className="flex items-start gap-1.5 font-medium">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden className="mt-0.5 shrink-0">
+          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.7 3h1.4v5H7.3zm0 6h1.4v1.5H7.3z" />
+        </svg>
+        <span>{message}</span>
+      </p>
       {retry ? <div className="mt-3">{retry}</div> : null}
     </div>
   );
@@ -43,7 +48,7 @@ export function LoadingRows({ rows = 5, label = 'Loading' }: { rows?: number; la
     <div aria-busy="true" aria-live="polite" className="space-y-2">
       <span className="sr-only">{label}</span>
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-14 animate-pulse rounded-md bg-gray-100" />
+        <div key={i} className="h-14 animate-pulse rounded-[20px] bg-surface" />
       ))}
     </div>
   );

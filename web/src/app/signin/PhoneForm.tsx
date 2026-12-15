@@ -10,7 +10,7 @@ export function PhoneForm() {
   return (
     <form action={action} className="mt-6 space-y-4" noValidate>
       <div>
-        <label htmlFor="phone" className="block text-sm font-medium text-gray-900">
+        <label htmlFor="phone" className="block text-sm font-medium text-paper">
           Phone number
         </label>
         <input
@@ -23,9 +23,9 @@ export function PhoneForm() {
           placeholder="024 123 4567"
           aria-describedby={state.field === 'phone' && state.error ? 'phone-error' : 'phone-hint'}
           aria-invalid={state.field === 'phone' && state.error ? true : undefined}
-          className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-base focus:border-brand-500"
+          className="field mt-1 text-base"
         />
-        <p id="phone-hint" className="mt-1 text-xs text-gray-500">
+        <p id="phone-hint" className="mt-1 text-xs text-muted">
           Ghana numbers only. Starts 0 or +233.
         </p>
         <FieldError id="phone-error" show={state.field === 'phone'} message={state.error} />

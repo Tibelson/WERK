@@ -12,16 +12,16 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Never block pinch-zoom: some users need it to read.
   maximumScale: 5,
-  themeColor: '#1a7a43',
+  themeColor: '#060708',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-dvh bg-white text-[#18201c] antialiased">
+    <html lang="en" className="bg-ink">
+      <body className="min-h-dvh bg-ink text-paper antialiased">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-brand-600 focus:px-3 focus:py-2 focus:text-white"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-full focus:bg-copper focus:px-4 focus:py-2 focus:font-semibold focus:text-on-copper"
         >
           Skip to content
         </a>

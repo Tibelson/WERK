@@ -96,7 +96,7 @@ struct SignInView: View {
                 if let error = model.error {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.werkDanger)
                     }
                 }
             }

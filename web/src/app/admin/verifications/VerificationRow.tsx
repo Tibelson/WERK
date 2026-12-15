@@ -25,16 +25,16 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
   const decided = item.status !== 'pending' || !!state.ok;
 
   return (
-    <li className="border-b border-gray-100 py-4">
+    <li className="card mb-3 p-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-medium text-gray-900">
+          <p className="font-medium text-paper">
             {item.id_type.replace('_', ' ')}
-            <span className="ml-2 font-mono text-xs font-normal text-gray-500">
+            <span className="ml-2 font-mono text-xs font-normal text-muted">
               {item.user_id.slice(0, 8)}
             </span>
           </p>
-          <p className="mt-1 text-sm text-gray-600">
+          <p className="mt-1 text-sm text-muted">
             Submitted{' '}
             {new Intl.DateTimeFormat('en-GB', {
               day: 'numeric',
@@ -60,13 +60,13 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
             )}
           </p>
           {item.status === 'rejected' && item.reason ? (
-            <p className="mt-1 max-w-prose text-sm text-gray-700">
+            <p className="mt-1 max-w-prose text-sm text-paper">
               <span className="font-medium">Reason: </span>
               {item.reason}
             </p>
           ) : null}
           {item.status !== 'pending' && item.reviewed_at ? (
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-muted">
               Reviewed{' '}
               {new Intl.DateTimeFormat('en-GB', {
                 day: 'numeric',
@@ -92,12 +92,12 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
                   setImage(res.url ? { url: res.url } : { error: res.error });
                 })
               }
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+              className="btn-secondary text-sm"
             >
               {loadingImage ? 'Opening…' : image?.url ? 'Reload ID photo' : 'View ID photo'}
             </button>
           ) : (
-            <span className="text-sm text-gray-500">No photo</span>
+            <span className="text-sm text-muted">No photo</span>
           )}
 
           {!decided ? (
@@ -108,7 +108,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
                 <button
                   type="submit"
                   disabled={pending}
-                  className="rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                  className="btn-primary min-h-11 w-auto px-4 py-2 text-sm"
                 >
                   Approve
                 </button>
@@ -117,7 +117,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
                 type="button"
                 onClick={() => setShowReject((v) => !v)}
                 aria-expanded={showReject}
-                className="rounded-md border border-danger-700/40 px-3 py-2 text-sm font-medium text-danger-700 hover:bg-danger-50"
+                className="btn-danger text-sm"
               >
                 Reject…
               </button>
@@ -127,13 +127,13 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
       </div>
 
       {showReject && !decided ? (
-        <form action={action} className="mt-3 rounded-md bg-gray-50 p-3">
+        <form action={action} className="mt-3 rounded-[14px] bg-charcoal p-3">
           <input type="hidden" name="verification_id" value={item.id} />
           <input type="hidden" name="decision" value="reject" />
-          <label htmlFor={`reason-${item.id}`} className="block text-sm font-medium text-gray-900">
+          <label htmlFor={`reason-${item.id}`} className="block text-sm font-medium text-paper">
             Why is this being rejected?
           </label>
-          <p id={`reason-hint-${item.id}`} className="mb-1 text-xs text-gray-500">
+          <p id={`reason-hint-${item.id}`} className="mb-1 text-xs text-muted">
             The person sees this, so say what they need to fix.
           </p>
           <input
@@ -142,12 +142,12 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
             required
             aria-describedby={`reason-hint-${item.id}`}
             placeholder="Photo is too blurry to read the card number"
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="field text-sm"
           />
           <button
             type="submit"
             disabled={pending}
-            className="mt-2 rounded-md bg-danger-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
+            className="btn-danger-fill mt-2 text-sm"
           >
             {pending ? 'Recording…' : 'Confirm rejection'}
           </button>
@@ -165,16 +165,16 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
           <img
             src={image.url}
             alt={`Submitted ${item.id_type.replace('_', ' ')} for review`}
-            className="max-h-80 rounded-md border border-gray-200"
+            className="max-h-80 rounded-[14px] border border-charcoal"
           />
-          <figcaption className="mt-1 text-xs text-gray-500">
+          <figcaption className="mt-1 text-xs text-muted">
             This link expires shortly and is not cached. Viewing it is recorded in the audit log.
           </figcaption>
         </figure>
       ) : null}
 
       {image?.error ? (
-        <p role="alert" className="mt-2 text-sm text-danger-700">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {image.error}
         </p>
       ) : null}
@@ -182,7 +182,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
       {state.error || state.ok ? (
         <p
           role={state.error ? 'alert' : 'status'}
-          className={`mt-2 text-sm ${state.error ? 'text-danger-700' : 'text-ok-700'}`}
+          className={`mt-2 text-sm ${state.error ? 'text-danger' : 'text-ok'}`}
         >
           {state.error ?? state.ok}
         </p>

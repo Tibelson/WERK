@@ -1,31 +1,36 @@
 @import 'tailwindcss';
 
 /*
- * WERK web design tokens.
+ * WERK web design tokens — copied from design/tokens.json (docs/design-system.md).
+ * Change a value there first, then here, in Theme.swift and in the Android theme.
  *
  * Constraints driving every choice here (rules/web.md, docs/architecture.md §1):
+ *  - Dark only. The brand has no light variant.
  *  - System font stack only. No webfont, no icon font — a font file is data the
  *    user pays for, and the first paint must not wait on one.
- *  - AA contrast minimum. Posters use this outdoors on phone browsers.
+ *  - AA contrast minimum: copper on ink ≈ 7:1, on surface ≈ 5:1; paper on ink
+ *    > 15:1; every status colour ≥ 7:1 on ink. White on copper fails (≈ 2.9:1),
+ *    so copper fills carry ink text (on-copper).
  *  - Status is never colour alone; every status token pairs with text + an icon.
  */
 @theme {
-  /* Brand. Deep green reads as "work/earnings" locally and holds AA on white. */
-  --color-brand-50: #eef7f1;
-  --color-brand-100: #d6ecdd;
-  --color-brand-500: #1a7a43;
-  --color-brand-600: #156236;
-  --color-brand-700: #104a29;
+  --color-ink: #060708; /* page background */
+  --color-surface: #181919; /* cards, rows, inputs */
+  --color-charcoal: #292a2c; /* borders, separators, raised surfaces */
+  --color-paper: #e9e9e9; /* primary text and icons */
+  --color-muted: #a3a3a6; /* secondary text */
+  --color-copper: #d5854d;
+  --color-field-outline: #66676b; /* the one accent: actions, links, selection, money */
+  --color-on-copper: #060708; /* text on a copper fill — never white */
 
-  /* Status. Each is AA against white at normal text size. */
-  --color-ok-50: #eef7f1;
-  --color-ok-700: #16603a;
-  --color-warn-50: #fdf6e3;
-  --color-warn-700: #8a5a00;
-  --color-danger-50: #fdeeee;
-  --color-danger-700: #a01b1b;
-  --color-info-50: #eef4fb;
-  --color-info-700: #1f4f82;
+  /* Status. Always with an icon and words. */
+  --color-ok: #5fcb8a;
+  --color-pending: #f5c451; /* yellow, so it never reads as copper */
+  --color-danger: #f2777a;
+  --color-info: #7ab3f0;
+
+  --radius-card: 20px;
+  --radius-input: 14px;
 
   --font-sans:
     system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
@@ -34,25 +39,185 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 }
 
 html {
   /* Respect the user's browser font size instead of forcing 16px. */
   -webkit-text-size-adjust: 100%;
+  background: var(--color-ink);
 }
 
 body {
-  background: #ffffff;
-  color: #18201c;
+  background: var(--color-ink);
+  color: var(--color-paper);
   font-family: var(--font-sans);
+}
+
+::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
 }
 
 /* Visible focus for keyboard users — the admin queues are keyboard-heavy. */
 :focus-visible {
-  outline: 3px solid var(--color-brand-500);
+  outline: 3px solid var(--color-copper);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+@layer components {
+  /* Display type: screen titles and the wordmark. Heaviest, widest, slight tracking. */
+  .display {
+    font-family: var(--font-sans);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    font-stretch: expanded;
+  }
+
+  /* "WER" in paper + "K" in copper. Real text, never an image. */
+  .wordmark {
+    font-family: var(--font-sans);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    font-stretch: expanded;
+    color: var(--color-paper);
+    line-height: 1;
+  }
+  .wordmark .k {
+    color: var(--color-copper);
+  }
+
+  /* WORK • EARN • GROW: uppercase, tracked out, paper at 80%, copper bullets. */
+  .tagline {
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--color-paper) 80%, transparent);
+  }
+  .tagline .dot {
+    color: var(--color-copper);
+  }
+
+  /* Primary action: copper pill, ink text. Full width on phones. */
+  .btn-primary {
+    display: inline-flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--color-copper);
+    color: var(--color-on-copper);
+    padding: 0.625rem 1.25rem;
+    font-weight: 800;
+    font-stretch: expanded;
+    letter-spacing: 0.02em;
+    text-align: center;
+  }
+  @media (min-width: 640px) {
+    .btn-primary {
+      width: auto;
+    }
+  }
+  .btn-primary:hover {
+    background: color-mix(in srgb, var(--color-copper) 88%, var(--color-paper));
+  }
+  /* Disabled: faded copper with muted text. Ink on 35% copper is only ~1.5:1;
+     muted text keeps it readable (design/tokens.json, primaryButton). */
+  .btn-primary:disabled,
+  .btn-primary[aria-disabled='true'] {
+    background: color-mix(in srgb, var(--color-copper) 35%, var(--color-ink));
+    color: var(--color-muted);
+    cursor: not-allowed;
+  }
+
+  /* Secondary action: charcoal outline, paper text. */
+  .btn-secondary {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid var(--color-charcoal);
+    background: transparent;
+    color: var(--color-paper);
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
+  .btn-secondary:hover {
+    background: var(--color-charcoal);
+  }
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Destructive: danger outline; the confirming step is a danger fill with ink text. */
+  .btn-danger {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--color-danger) 60%, transparent);
+    color: var(--color-danger);
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
+  .btn-danger:hover {
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  }
+  .btn-danger-fill {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--color-danger);
+    color: var(--color-ink);
+    padding: 0.5rem 1rem;
+    font-weight: 700;
+  }
+  .btn-danger:disabled,
+  .btn-danger-fill:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Cards and grouped rows: surface fill, card radius, no shadow on ink. */
+  .card {
+    background: var(--color-surface);
+    border-radius: var(--radius-card);
+  }
+
+  /* Inputs: surface fill, charcoal border, input radius, paper text, copper focus. */
+  .field {
+    width: 100%;
+    min-height: 48px;
+    border-radius: var(--radius-input);
+    /* field-outline, not charcoal: input edges need 3:1 (WCAG 1.4.11). */
+    border: 1px solid var(--color-field-outline);
+    background: var(--color-surface);
+    color: var(--color-paper);
+    padding: 0.625rem 0.875rem;
+  }
+  .field:focus {
+    border-color: var(--color-copper);
+  }
+  .field[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+
+  /* Section labels ("Agreed terms", "Account"). */
+  .eyebrow {
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-muted);
+  }
 }
 
 /* Honour reduced-motion: no decorative transitions for users who opt out. */

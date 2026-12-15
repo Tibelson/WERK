@@ -95,11 +95,11 @@ struct AgreementDetailView: View {
             if let rejection = a.lastRejection {
                 Section {
                     Label("Not accepted: \(SyncCopy.reason(rejection))", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.werkDanger)
                 }
             }
             if let saveError {
-                Section { Text(saveError).foregroundStyle(.red) }
+                Section { Text(saveError).foregroundStyle(Color.werkDanger) }
             }
         }
         .werkBackground()
@@ -160,7 +160,7 @@ struct AgreementDetailView: View {
     private func step(_ title: String, done: Date?) -> some View {
         HStack {
             Image(systemName: done == nil ? "circle" : "checkmark.circle.fill")
-                .foregroundStyle(done == nil ? Color.secondary : Color.green)
+                .foregroundStyle(done == nil ? Color.secondary : Color.werkOk)
             Text(title)
             Spacer()
             if let done { Text(done.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
@@ -215,7 +215,7 @@ struct ReportSheet: View {
                 } footer: {
                     Text("A WERK admin reviews every report. Sends automatically when you're back online.")
                 }
-                if let saveError { Section { Text(saveError).foregroundStyle(.red) } }
+                if let saveError { Section { Text(saveError).foregroundStyle(Color.werkDanger) } }
             }
             .werkBackground()
             .navigationTitle("Report a Problem")

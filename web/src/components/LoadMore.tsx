@@ -73,12 +73,12 @@ export function LoadMore({
           type="button"
           onClick={onLoadMore}
           disabled={pending}
-          className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+          className="btn-secondary text-sm"
         >
           {pending ? 'Loading…' : 'Load more'}
         </button>
       ) : null}
-      <p aria-live="polite" className="text-sm text-gray-600">
+      <p aria-live="polite" className="text-sm text-muted">
         {pending
           ? ''
           : lastAdded === null
@@ -88,7 +88,7 @@ export function LoadMore({
               : `${lastAdded} more ${noun} loaded.${hasMore ? '' : ' That is all of them.'}`}
       </p>
       {error ? (
-        <p role="alert" className="text-sm text-danger-700">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : null}

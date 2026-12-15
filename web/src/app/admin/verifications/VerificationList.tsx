@@ -25,7 +25,7 @@ export function VerificationList({
   if (list.items.length === 0) return empty;
   return (
     <>
-      <ul className="border-t border-gray-200">
+      <ul>
         {list.items.map((item) => (
           <VerificationRow key={item.id} item={item} />
         ))}

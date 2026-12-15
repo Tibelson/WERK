@@ -51,8 +51,8 @@ function PageHeading({ count }: { count?: number }) {
   return (
     <div className="mb-4 flex items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">My jobs</h1>
-        <p className="mt-1 text-sm text-gray-600">
+        <h1 className="display text-2xl">My jobs</h1>
+        <p className="mt-1 text-sm text-muted">
           {count === undefined
             ? 'Jobs you have posted.'
             : `${count} ${count === 1 ? 'job' : 'jobs'} posted.`}

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import androidx.compose.foundation.shape.CircleShape
 import com.werk.core.database.JobEntity
 import com.werk.core.database.PosterJobRow
 import com.werk.core.ui.CenteredMessage
@@ -70,6 +71,7 @@ fun MyJobsScreen(state: MyJobsUiState, onRefresh: () -> Unit, onOpen: (String) -
             onClick = onPost,
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
             text = { Text(stringResource(R.string.post_title)) },
+            shape = CircleShape,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -105,7 +107,7 @@ fun jobStatusLabel(status: String) = when (status) {
     else -> R.string.job_status_open
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun MyJobsPreview() = WerkTheme {
     MyJobsScreen(
@@ -122,6 +124,6 @@ private fun MyJobsPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun MyJobsEmptyPreview() = WerkTheme { MyJobsScreen(MyJobsUiState(isLoading = false, isOffline = true), {}, {}, {}) }

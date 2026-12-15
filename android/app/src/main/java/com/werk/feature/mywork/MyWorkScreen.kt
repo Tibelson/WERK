@@ -21,14 +21,12 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
@@ -53,6 +51,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkOutlinedButton
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkColors
 import com.werk.core.database.AgreementEntity
 import com.werk.core.database.AppStatus
 import com.werk.core.database.ApplicationEntity
@@ -68,9 +69,6 @@ import com.werk.core.ui.formatWhen
 import com.werk.core.ui.payText
 import com.werk.core.ui.paySpoken
 import com.werk.core.ui.reasonText
-import com.werk.core.ui.theme.Brand500
-import com.werk.core.ui.theme.Danger700
-import com.werk.core.ui.theme.Warn700
 import com.werk.core.ui.theme.WerkTheme
 
 data class MyWorkActions(
@@ -196,24 +194,24 @@ private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
             a.locationText?.let { Text(it) }
 
             // Completion state, always icon + words.
-            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), Warn700)
+            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), WerkColors.danger)
             if (a.workerConfirmedAt != null) {
-                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), Brand500)
+                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), WerkColors.ok)
                 if (a.posterConfirmedAt == null) StatusLine(Icons.Filled.Info, stringResource(R.string.waiting_poster), MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (a.posterConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.poster_confirmed), Brand500)
-            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.Info, stringResource(R.string.poster_marked_paid), MaterialTheme.colorScheme.primary)
-            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.paid_confirmed), Brand500)
+            if (a.posterConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.poster_confirmed), WerkColors.ok)
+            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.Info, stringResource(R.string.poster_marked_paid), WerkColors.info)
+            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.paid_confirmed), WerkColors.ok)
 
             for (op in card.pending) {
-                StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), Warn700)
+                StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), WerkColors.pending)
             }
             for (op in card.rejected) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusLine(
                         Icons.Filled.Warning,
                         stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)),
-                        Danger700,
+                        WerkColors.danger,
                         Modifier.weight(1f),
                     )
                     TextButton(onClick = { actions.onDismiss(op.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -224,32 +222,26 @@ private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.contactPhone?.let { phone ->
-                    OutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    WerkOutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.call_poster))
                     }
                 }
                 a.locationText?.let { loc ->
-                    OutlinedButton(onClick = { actions.onDirections(loc) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    WerkOutlinedButton(onClick = { actions.onDirections(loc) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.location))
                     }
                 }
                 if (!a.isComplete && a.workerConfirmedAt == null && !a.hasOpenReport && !card.isPending(OpType.COMPLETE)) {
-                    Button(onClick = { actions.onConfirmDone(a.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.confirm_done))
-                    }
+                    WerkPrimaryButton(stringResource(R.string.confirm_done), onClick = { actions.onConfirmDone(a.id) }, fullWidth = false)
                 }
                 if (a.workerConfirmedPaidAt == null && a.workerConfirmedAt != null && !card.isPending(OpType.PAID)) {
-                    Button(onClick = { actions.onRecordPaid(a.id, "confirmed_received") }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.got_paid))
-                    }
-                    OutlinedButton(onClick = { actions.onRecordPaid(a.id, "not_received") }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    WerkPrimaryButton(stringResource(R.string.got_paid), onClick = { actions.onRecordPaid(a.id, "confirmed_received") }, fullWidth = false)
+                    WerkOutlinedButton(onClick = { actions.onRecordPaid(a.id, "not_received") }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.not_paid))
                     }
                 }
                 if (card.showRate) {
-                    Button(onClick = { rating = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.rate))
-                    }
+                    WerkPrimaryButton(stringResource(R.string.rate), onClick = { rating = true }, fullWidth = false)
                 }
                 if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
                     TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -292,41 +284,39 @@ private fun PosterAgreementCardView(card: AgreementCard, actions: MyWorkActions)
             Text(formatWhen(a.startsAt))
             a.locationText?.let { Text(it) }
 
-            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), Warn700)
-            if (a.workerConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed), Brand500)
+            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), WerkColors.danger)
+            if (a.workerConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed), WerkColors.ok)
             if (a.posterConfirmedAt != null) {
-                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), Brand500)
+                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), WerkColors.ok)
                 if (a.workerConfirmedAt == null) StatusLine(Icons.Filled.Info, stringResource(R.string.waiting_worker), MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.you_marked_paid), Brand500)
-            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed_paid), Brand500)
+            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.you_marked_paid), WerkColors.ok)
+            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed_paid), WerkColors.ok)
 
-            for (op in card.pending) StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), Warn700)
+            for (op in card.pending) StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), WerkColors.pending)
             for (op in card.rejected) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusLine(Icons.Filled.Warning, stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)), Danger700, Modifier.weight(1f))
+                    StatusLine(Icons.Filled.Warning, stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)), WerkColors.danger, Modifier.weight(1f))
                     TextButton(onClick = { actions.onDismiss(op.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.dismiss)) }
                 }
             }
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.contactPhone?.let { phone ->
-                    OutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    WerkOutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.call_worker))
                     }
                 }
                 if (a.posterConfirmedAt == null && !a.hasOpenReport && !card.isPending(OpType.COMPLETE)) {
-                    Button(onClick = { actions.onConfirmDone(a.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.confirm_done))
-                    }
+                    WerkPrimaryButton(stringResource(R.string.confirm_done), onClick = { actions.onConfirmDone(a.id) }, fullWidth = false)
                 }
                 if (a.posterMarkedPaidAt == null && !card.isPending(OpType.PAID)) {
-                    OutlinedButton(onClick = { actions.onRecordPaid(a.id, "marked_paid") }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    WerkOutlinedButton(onClick = { actions.onRecordPaid(a.id, "marked_paid") }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.mark_paid))
                     }
                 }
                 if (card.showRate) {
-                    Button(onClick = { rating = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.rate)) }
+                    WerkPrimaryButton(stringResource(R.string.rate), onClick = { rating = true }, fullWidth = false)
                 }
                 if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
                     TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -406,7 +396,7 @@ private fun RateDialog(onDismiss: () -> Unit, onSend: (Int, String?) -> Unit) {
                             Icon(
                                 if (n <= stars) Icons.Filled.Star else Icons.Outlined.Star,
                                 contentDescription = null,
-                                tint = if (n <= stars) Warn700 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (n <= stars) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -433,7 +423,7 @@ private val previewAgreement = AgreementEntity(
     locationText = "Adum — behind Adum post office", contactPhone = "+233241234567", acceptedAt = "2026-12-08T16:42:00Z",
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun MyWorkAppliedPreview() = WerkTheme {
     MyWorkScreen(
@@ -447,7 +437,7 @@ private fun MyWorkAppliedPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun AgreementCardPreview() = WerkTheme {
     AgreementCardView(
@@ -456,6 +446,6 @@ private fun AgreementCardPreview() = WerkTheme {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun MyWorkEmptyPreview() = WerkTheme { MyWorkScreen(MyWorkUiState(isLoading = false), MyWorkActions()) }

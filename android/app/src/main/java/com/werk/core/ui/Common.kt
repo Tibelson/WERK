@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +27,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.theme.Surface
 import com.werk.core.money.Money
-import com.werk.core.ui.theme.Brand500
-import com.werk.core.ui.theme.Warn50
-import com.werk.core.ui.theme.Warn700
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -48,13 +47,13 @@ fun OfflineBanner(lastUpdatedMillis: Long?, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .background(Warn50)
+            .background(Surface)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = Warn700, modifier = Modifier.size(18.dp))
-        Text(text, color = Warn700, style = MaterialTheme.typography.bodyMedium)
+        Icon(Icons.Filled.Warning, contentDescription = null, tint = WerkColors.pending, modifier = Modifier.size(18.dp))
+        Text(text, color = WerkColors.pending, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -67,7 +66,7 @@ fun CenteredMessage(text: String, actionLabel: String? = null, onAction: (() -> 
     ) {
         Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         if (actionLabel != null && onAction != null) {
-            Button(onClick = onAction, modifier = Modifier.padding(top = 16.dp)) { Text(actionLabel) }
+            WerkPrimaryButton(actionLabel, onAction, Modifier.padding(top = 16.dp), fullWidth = false)
         }
     }
 }
@@ -85,7 +84,7 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.semantics { heading() },
     )
 }
@@ -98,11 +97,11 @@ fun VerifiedBadge() {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.clearAndSetSemantics { contentDescription = cd },
     ) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Brand500, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = WerkColors.ok, modifier = Modifier.size(16.dp))
         Text(
             stringResource(R.string.verified),
             style = MaterialTheme.typography.labelMedium,
-            color = Brand500,
+            color = WerkColors.ok,
             modifier = Modifier.padding(start = 4.dp),
         )
     }

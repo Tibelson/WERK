@@ -85,7 +85,7 @@ struct JobDetailView: View {
                     StatusLabel(text: status.text, systemImage: status.icon, tint: status.tint)
                 }
                 if let applyError {
-                    Text(applyError).font(.footnote).foregroundStyle(.red)
+                    Text(applyError).font(.footnote).foregroundStyle(Color.werkDanger)
                 }
                 Button {
                     apply(job)

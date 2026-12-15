@@ -21,12 +21,12 @@ export default async function ReportsQueuePage({
 
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-      <p className="mb-4 mt-1 text-sm text-gray-600">
+      <h1 className="display text-2xl">Reports</h1>
+      <p className="mb-4 mt-1 text-sm text-muted">
         While a report is open, completion and payment are frozen for that agreement.
       </p>
 
-      <nav aria-label="Filter by status" className="mb-4 flex gap-1 border-b border-gray-200">
+      <nav aria-label="Filter by status" className="mb-4 flex gap-1 border-b border-charcoal">
         {(['open', 'resolved'] as const).map((s) => (
           <a
             key={s}
@@ -34,8 +34,8 @@ export default async function ReportsQueuePage({
             aria-current={status === s ? 'page' : undefined}
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
               status === s
-                ? 'border-brand-600 text-brand-700'
-                : 'border-transparent text-gray-600 hover:text-gray-900'
+                ? 'border-copper text-copper'
+                : 'border-transparent text-muted hover:text-paper'
             }`}
           >
             {s}

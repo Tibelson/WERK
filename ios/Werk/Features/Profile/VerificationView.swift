@@ -101,7 +101,7 @@ struct VerificationView: View {
                     .disabled(model.problem != nil || model.isSending)
                 } footer: {
                     if let error = model.error {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger)
                     } else if let problem = model.problem {
                         Text(problem)
                     }

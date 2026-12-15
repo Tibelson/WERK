@@ -12,7 +12,7 @@ export function CodeForm() {
   return (
     <form action={action} className="mt-6 space-y-4" noValidate>
       <div>
-        <label htmlFor="code" className="block text-sm font-medium text-gray-900">
+        <label htmlFor="code" className="block text-sm font-medium text-paper">
           6-digit code
         </label>
         <input
@@ -26,7 +26,7 @@ export function CodeForm() {
           autoFocus
           aria-describedby={state.error ? 'code-error' : undefined}
           aria-invalid={state.error ? true : undefined}
-          className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-center text-2xl tracking-[0.4em] tabular-nums focus:border-brand-500"
+          className="field mt-1 text-center text-2xl tracking-[0.4em] tabular-nums"
         />
         <FieldError id="code-error" show={!!state.error} message={state.error} />
       </div>

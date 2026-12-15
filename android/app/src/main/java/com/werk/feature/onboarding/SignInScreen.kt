@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Button
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -38,10 +37,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import androidx.compose.ui.text.style.TextAlign
+import com.werk.core.ui.theme.BrandLockup
+import com.werk.core.ui.theme.WerkWordmark
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.theme.Surface
 import com.werk.core.auth.maskPhone
-import com.werk.core.ui.theme.Danger700
-import com.werk.core.ui.theme.Warn50
-import com.werk.core.ui.theme.Warn700
 import com.werk.core.ui.theme.WerkTheme
 
 @Composable
@@ -60,11 +62,11 @@ fun SignInScreen(
             val cd = stringResource(R.string.dev_banner_cd, code.toList().joinToString(" "))
             Text(
                 stringResource(R.string.dev_banner, code),
-                color = Warn700,
+                color = WerkColors.pending,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Warn50)
+                    .background(Surface)
                     .padding(12.dp)
                     .clearAndSetSemantics { contentDescription = cd },
             )
@@ -77,13 +79,18 @@ fun SignInScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (state.step == SignInUiState.Step.PHONE) {
+                BrandLockup(Modifier.padding(top = 24.dp, bottom = 8.dp))
+            } else {
+                WerkWordmark(Modifier.semantics { heading() })
+            }
             Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { heading() },
+                stringResource(R.string.signin_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (state.step == SignInUiState.Step.PHONE) TextAlign.Center else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleMedium)
 
             when (state.step) {
                 SignInUiState.Step.PHONE -> {
@@ -123,11 +130,7 @@ fun SignInScreen(
                         keyboardActions = KeyboardActions(onDone = { onRequestCode() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
-                        onClick = onRequestCode,
-                        enabled = !state.isLoading,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.signin_send_code)) }
+                    WerkPrimaryButton(stringResource(R.string.signin_send_code), onClick = onRequestCode, enabled = !state.isLoading)
                 }
                 SignInUiState.Step.CODE -> {
                     Text(stringResource(R.string.signin_code_sent, maskPhone(state.phone.orEmpty())))
@@ -143,11 +146,7 @@ fun SignInScreen(
                         keyboardActions = KeyboardActions(onDone = { onVerify() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
-                        onClick = onVerify,
-                        enabled = !state.isLoading && state.code.length == 6,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.signin_verify)) }
+                    WerkPrimaryButton(stringResource(R.string.signin_verify), onClick = onVerify, enabled = !state.isLoading && state.code.length == 6)
                     TextButton(onClick = onChangeNumber, modifier = Modifier.heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.signin_change_number))
                     }
@@ -156,7 +155,7 @@ fun SignInScreen(
             state.error?.let {
                 Text(
                     stringResource(it),
-                    color = Danger700,
+                    color = WerkColors.danger,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
@@ -178,25 +177,25 @@ private fun InviteCodeField(state: SignInUiState, onChange: (String) -> Unit) {
     )
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun SignInAgentPreview() = WerkTheme {
     SignInScreen(SignInUiState(phone = "+233241234567", role = "agent", inviteCode = "WERK-AGNT", code = "123456", error = R.string.signin_invite_wrong), {}, {}, {}, {}, {})
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun SignInPhonePreview() = WerkTheme {
     SignInScreen(SignInUiState(phoneInput = "0241234567"), {}, {}, {}, {}, {})
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun SignInCodePreview() = WerkTheme {
     SignInScreen(SignInUiState(phone = "+233241234567", devCode = "123456", code = "12"), {}, {}, {}, {}, {})
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun SignInErrorPreview() = WerkTheme {
     SignInScreen(SignInUiState(phoneInput = "12", error = R.string.signin_phone_invalid), {}, {}, {}, {}, {})

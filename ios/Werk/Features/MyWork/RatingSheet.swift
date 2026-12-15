@@ -33,7 +33,7 @@ struct RatingSheet: View {
                         .foregroundStyle(comment.count > 500 ? .red : .secondary)
                 }
                 if let saveError {
-                    Section { Text(saveError).foregroundStyle(.red) }
+                    Section { Text(saveError).foregroundStyle(Color.werkDanger) }
                 }
             }
             .werkBackground()

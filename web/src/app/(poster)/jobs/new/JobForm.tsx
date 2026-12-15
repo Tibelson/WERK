@@ -7,7 +7,7 @@ import { FieldError, SubmitButton } from '@/components/ui/Form';
 
 
 
-const field = 'mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-base focus:border-brand-500';
+const field = 'field mt-1 text-base';
 
 export function JobForm() {
   const [state, action, pending] = useActionState<JobFormState, FormData>(createJob, {});
@@ -17,18 +17,18 @@ export function JobForm() {
   return (
     <form action={action} className="max-w-xl space-y-6" noValidate>
       {state.error ? (
-        <div role="alert" className="rounded-md border border-danger-700/30 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+        <div role="alert" className="rounded-[14px] border border-danger/40 bg-surface px-4 py-3 text-sm text-danger">
           {state.error}
         </div>
       ) : null}
 
       <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <legend className="text-sm font-semibold uppercase tracking-wide text-muted">
           What
         </legend>
 
         <div>
-          <label htmlFor="title" className="block text-sm font-medium text-gray-900">
+          <label htmlFor="title" className="block text-sm font-medium text-paper">
             Job title
           </label>
           <input
@@ -42,7 +42,7 @@ export function JobForm() {
         </div>
 
         <div>
-          <label htmlFor="category" className="block text-sm font-medium text-gray-900">
+          <label htmlFor="category" className="block text-sm font-medium text-paper">
             Category
           </label>
           <select
@@ -60,8 +60,8 @@ export function JobForm() {
         </div>
 
         <div>
-          <label htmlFor="description" className="block text-sm font-medium text-gray-900">
-            Details <span className="font-normal text-gray-500">(optional)</span>
+          <label htmlFor="description" className="block text-sm font-medium text-paper">
+            Details <span className="font-normal text-muted">(optional)</span>
           </label>
           <textarea
             id="description" name="description" rows={3} defaultValue={val('description')}
@@ -72,12 +72,12 @@ export function JobForm() {
       </fieldset>
 
       <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <legend className="text-sm font-semibold uppercase tracking-wide text-muted">
           Where
         </legend>
 
         <div>
-          <label htmlFor="area" className="block text-sm font-medium text-gray-900">
+          <label htmlFor="area" className="block text-sm font-medium text-paper">
             Area
           </label>
           <input
@@ -90,8 +90,8 @@ export function JobForm() {
         </div>
 
         <div>
-          <label htmlFor="landmark" className="block text-sm font-medium text-gray-900">
-            Landmark <span className="font-normal text-gray-500">(optional)</span>
+          <label htmlFor="landmark" className="block text-sm font-medium text-paper">
+            Landmark <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
             id="landmark" name="landmark" defaultValue={val('landmark')}
@@ -99,19 +99,19 @@ export function JobForm() {
             aria-describedby="landmark-hint"
             className={field}
           />
-          <p id="landmark-hint" className="mt-1 text-xs text-gray-500">
+          <p id="landmark-hint" className="mt-1 text-xs text-muted">
             How people will actually find the place.
           </p>
         </div>
       </fieldset>
 
       <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+        <legend className="text-sm font-semibold uppercase tracking-wide text-muted">
           When &amp; pay
         </legend>
 
         <div>
-          <label htmlFor="starts_at" className="block text-sm font-medium text-gray-900">
+          <label htmlFor="starts_at" className="block text-sm font-medium text-paper">
             Starts
           </label>
           <input
@@ -121,13 +121,13 @@ export function JobForm() {
             aria-describedby={err('starts_at') ? 'starts_at-error' : 'starts_at-hint'}
             className={field}
           />
-          <p id="starts_at-hint" className="mt-1 text-xs text-gray-500">Ghana time.</p>
+          <p id="starts_at-hint" className="mt-1 text-xs text-muted">Ghana time.</p>
           <FieldError id="starts_at-error" show={!!err('starts_at')} message={err('starts_at')} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="pay" className="block text-sm font-medium text-gray-900">
+            <label htmlFor="pay" className="block text-sm font-medium text-paper">
               Pay (GHS)
             </label>
             <input
@@ -140,7 +140,7 @@ export function JobForm() {
             <FieldError id="pay-error" show={!!err('pay')} message={err('pay')} />
           </div>
           <div>
-            <label htmlFor="pay_unit" className="block text-sm font-medium text-gray-900">
+            <label htmlFor="pay_unit" className="block text-sm font-medium text-paper">
               Paid
             </label>
             <select
@@ -158,7 +158,7 @@ export function JobForm() {
         </div>
 
         <div>
-          <label htmlFor="slots" className="block text-sm font-medium text-gray-900">
+          <label htmlFor="slots" className="block text-sm font-medium text-paper">
             Workers needed
           </label>
           <input
@@ -176,14 +176,14 @@ export function JobForm() {
             id="requires_verified_worker"
             name="requires_verified_worker"
             type="checkbox"
-            className="mt-1 h-5 w-5 rounded border-gray-300 text-brand-600"
+            className="mt-1 h-5 w-5 accent-copper"
             aria-describedby="verified-hint"
           />
           <div>
-            <label htmlFor="requires_verified_worker" className="text-sm font-medium text-gray-900">
+            <label htmlFor="requires_verified_worker" className="text-sm font-medium text-paper">
               Only accept ID-verified workers
             </label>
-            <p id="verified-hint" className="text-xs text-gray-500">
+            <p id="verified-hint" className="text-xs text-muted">
               Fewer people will see the job, but each one has had their ID checked.
             </p>
           </div>
@@ -193,7 +193,7 @@ export function JobForm() {
       <SubmitButton pending={pending} pendingLabel="Posting…">
         Post this job
       </SubmitButton>
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-muted">
         WERK records the agreed pay. You pay the worker directly in cash or mobile money.
       </p>
     </form>

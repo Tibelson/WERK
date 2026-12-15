@@ -9,12 +9,13 @@
 
 export type BadgeTone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral';
 
+// Status chip: status colour text + icon + words, on surface (design-system.md).
 const TONE: Record<BadgeTone, string> = {
-  ok: 'bg-ok-50 text-ok-700 ring-ok-700/20',
-  warn: 'bg-warn-50 text-warn-700 ring-warn-700/20',
-  danger: 'bg-danger-50 text-danger-700 ring-danger-700/20',
-  info: 'bg-info-50 text-info-700 ring-info-700/20',
-  neutral: 'bg-gray-100 text-gray-700 ring-gray-700/20',
+  ok: 'text-ok',
+  warn: 'text-pending',
+  danger: 'text-danger',
+  info: 'text-info',
+  neutral: 'text-muted',
 };
 
 function Icon({ tone }: { tone: BadgeTone }) {
@@ -59,7 +60,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TONE[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ring-charcoal ${TONE[tone]}`}
     >
       <Icon tone={tone} />
       <span aria-hidden={srText ? true : undefined}>{children}</span>

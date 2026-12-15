@@ -40,7 +40,7 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
         action={
           <Link
             href="/jobs/new"
-            className="inline-block rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className="btn-primary w-auto text-sm"
           >
             Post a job
           </Link>
@@ -58,11 +58,11 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
         {jobs.map((job) => {
           const remaining = job.slots_remaining ?? 0;
           return (
-            <li key={job.id} className="border-b border-gray-100 py-3">
+            <li key={job.id} className="card mb-3 p-4">
               <div className="flex items-start justify-between gap-3">
                 <Link
                   href={`/jobs/${job.id}`}
-                  className="font-medium text-brand-700 underline-offset-2 hover:underline"
+                  className="font-semibold text-paper underline decoration-charcoal decoration-2 underline-offset-4 hover:decoration-copper"
                 >
                   {job.title}
                 </Link>
@@ -77,26 +77,26 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
                   {remaining === 0 ? 'Filled' : `${remaining} left`}
                 </Badge>
               </div>
-              <p className="mt-1 text-sm text-gray-700">
+              <p className="mt-1 text-sm text-paper">
                 <Pay pesewas={job.pay_amount_pesewas} unit={job.pay_unit} />
               </p>
-              <p className="mt-0.5 text-sm text-gray-600">
+              <p className="mt-0.5 text-sm text-muted">
                 {job.area} · {formatWhen(job.starts_at)}
               </p>
-              <p className="mt-0.5 font-mono text-xs text-gray-500">{job.short_code ?? '—'}</p>
+              <p className="mt-0.5 font-mono text-xs text-muted">{job.short_code ?? '—'}</p>
             </li>
           );
         })}
       </ul>
 
       {/* Tablet and up: a real table, better for scanning many jobs at once. */}
-      <div className="hidden overflow-x-auto sm:block">
+      <div className="card hidden overflow-x-auto px-4 sm:block">
       <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">
           Your posted jobs, with pay, location, start time and remaining slots.
         </caption>
         <thead>
-          <tr className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500">
+          <tr className="text-xs uppercase tracking-wide text-muted">
             <th scope="col" className="py-2 pr-4 font-medium">
               Job
             </th>
@@ -118,23 +118,23 @@ export function JobsTable({ jobs }: { jobs: Row[] }) {
           {jobs.map((job) => {
             const remaining = job.slots_remaining ?? 0;
             return (
-              <tr key={job.id} className="border-b border-gray-100 align-top">
+              <tr key={job.id} className="border-t border-charcoal align-top">
                 <th scope="row" className="py-3 pr-4 font-normal">
                   <Link
                     href={`/jobs/${job.id}`}
-                    className="font-medium text-brand-700 underline-offset-2 hover:underline"
+                    className="font-semibold text-paper underline decoration-charcoal decoration-2 underline-offset-4 hover:decoration-copper"
                   >
                     {job.title}
                   </Link>
-                  <span className="mt-0.5 block font-mono text-xs text-gray-500">
+                  <span className="mt-0.5 block font-mono text-xs text-muted">
                     {job.short_code ?? '—'}
                   </span>
                 </th>
                 <td className="py-3 pr-4">
                   <Pay pesewas={job.pay_amount_pesewas} unit={job.pay_unit} />
                 </td>
-                <td className="py-3 pr-4 text-gray-700">{job.area}</td>
-                <td className="py-3 pr-4 text-gray-700">{formatWhen(job.starts_at)}</td>
+                <td className="py-3 pr-4 text-paper">{job.area}</td>
+                <td className="py-3 pr-4 text-paper">{formatWhen(job.starts_at)}</td>
                 <td className="py-3 pr-4">
                   <Badge
                     tone={slotsTone(remaining)}

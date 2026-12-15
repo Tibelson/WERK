@@ -25,7 +25,7 @@ export function ReportList({
   if (list.items.length === 0) return empty;
   return (
     <>
-      <ul className="border-t border-gray-200">
+      <ul>
         {list.items.map((r) => (
           <ReportRow key={r.id} report={r} />
         ))}

@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +45,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkOutlinedButton
+import com.werk.core.ui.theme.WerkPrimaryButton
+import com.werk.core.ui.theme.WerkColors
 import com.werk.core.data.JobDraft
 import com.werk.core.database.CATEGORIES
 import com.werk.core.money.Money
@@ -55,7 +56,6 @@ import com.werk.core.ui.SectionHeading
 import com.werk.core.ui.categoryLabel
 import com.werk.core.ui.formatWhen
 import com.werk.core.ui.payText
-import com.werk.core.ui.theme.Danger700
 import com.werk.core.ui.theme.WerkTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -107,18 +107,12 @@ fun PostJobScreen(state: PostJobUiState, actions: PostJobActions) {
                 else -> ReviewStep(d, actions.onGoTo)
             }
             state.error?.let {
-                Text(stringResource(it), color = Danger700, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(stringResource(it), color = WerkColors.danger, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (d.step < STEP_REVIEW) {
-                Button(onClick = actions.onNext, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.post_next))
-                }
+                WerkPrimaryButton(stringResource(R.string.post_next), onClick = actions.onNext)
             } else {
-                Button(
-                    onClick = actions.onPost,
-                    enabled = !state.isPosting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text(stringResource(if (state.isPosting) R.string.post_posting else R.string.post_submit)) }
+                WerkPrimaryButton(stringResource(if (state.isPosting) R.string.post_posting else R.string.post_submit), onClick = actions.onPost, enabled = !state.isPosting)
             }
             Text(
                 stringResource(R.string.post_draft_saved),
@@ -131,7 +125,7 @@ fun PostJobScreen(state: PostJobUiState, actions: PostJobActions) {
 
 @Composable
 private fun ErrorText(field: Field, errors: Set<Field>) {
-    if (field in errors) Text(stringResource(field.message), color = Danger700, style = MaterialTheme.typography.bodySmall)
+    if (field in errors) Text(stringResource(field.message), color = WerkColors.danger, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -278,7 +272,7 @@ private fun ReviewStep(d: JobDraft, onGoTo: (Int) -> Unit) {
 private fun ReviewBlock(title: Int, onEdit: () -> Unit, content: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         SectionHeading(stringResource(title), Modifier.padding(top = 12.dp))
-        OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.post_change)) }
+        WerkOutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.post_change)) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
@@ -288,14 +282,14 @@ private val previewDraft = JobDraft(
     date = LocalDate.now().plusDays(2).toString(), time = "08:00", hours = "8", pay = "80.50", slots = "2",
 )
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun PostWhatPreview() = WerkTheme { PostJobScreen(PostJobUiState(draft = previewDraft.copy(title = "", step = 0), errors = setOf(Field.TITLE)), PostJobActions()) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun PostWhenPreview() = WerkTheme { PostJobScreen(PostJobUiState(draft = previewDraft.copy(step = 2)), PostJobActions()) }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
 private fun PostReviewPreview() = WerkTheme { PostJobScreen(PostJobUiState(draft = previewDraft.copy(step = 3), isOffline = true, error = R.string.post_offline), PostJobActions()) }

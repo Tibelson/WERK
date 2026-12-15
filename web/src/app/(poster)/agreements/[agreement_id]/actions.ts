@@ -8,7 +8,7 @@ import { newIdempotencyKey } from '@/lib/idempotency';
 export type AgreementActionState = { error?: string; ok?: string };
 
 /**
- * Confirm the work is done. Completion needs **both** sides, so this records
+ * Confirm job done. Completion needs **both** sides, so this records
  * the poster's half; the agreement only completes when the worker confirms too
  * (architecture.md §5).
  */

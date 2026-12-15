@@ -87,20 +87,20 @@ struct PosterJobDetailView: View {
                         } label: {
                             Label("Decline", systemImage: "xmark")
                         }
-                        .tint(.red)
+                        .tint(Color.werkDanger)
                         Button {
                             Task { await model?.accept(applicant) }
                         } label: {
                             Label("Accept", systemImage: "checkmark")
                         }
-                        .tint(.green)
+                        .tint(Color.werkOk)
                     }
                 }
             } header: {
                 Text("Applicants")
             } footer: {
                 if let error = model?.error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger)
                 } else if !waiting.isEmpty {
                     Text("Swipe left on an applicant, or tap them, to accept or decline.")
                 }

@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 /// WERK brand, from `docs/themes.png`: "simple · modern · bold".
+/// Values mirror `design/tokens.json`, shared with Android and web (`docs/design-system.md`).
 /// Dark-first — ink background, charcoal surfaces, white type, one copper accent.
 ///
 /// Contrast (WCAG): copper on ink ≈ 7:1, copper on charcoal ≈ 5:1, so copper is
@@ -19,8 +20,20 @@ extension Color {
     /// Body text on ink.
     static let werkPaper = Color(red: 0xE9 / 255, green: 0xE9 / 255, blue: 0xE9 / 255)
 
-    /// Waiting to send. Yellow, so it never reads as the copper accent.
-    static let werkPending = Color.yellow
+    /// Secondary text on ink (≥ 7:1). Prefer the system `.secondary` style in
+    /// lists and forms; use this where a fixed brand grey is needed.
+    static let werkMuted = Color(red: 0xA3 / 255, green: 0xA3 / 255, blue: 0xA6 / 255)
+
+    // Status colours, shared with Android and web (design/tokens.json). Always
+    // paired with an icon and words, never colour alone.
+    /// Waiting to send / under review. Yellow, so it never reads as the copper accent.
+    static let werkPending = Color(red: 0xF5 / 255, green: 0xC4 / 255, blue: 0x51 / 255)
+    /// Accepted, confirmed, verified.
+    static let werkOk = Color(red: 0x5F / 255, green: 0xCB / 255, blue: 0x8A / 255)
+    /// Rejected, report open, errors.
+    static let werkDanger = Color(red: 0xF2 / 255, green: 0x77 / 255, blue: 0x7A / 255)
+    /// Neutral notices.
+    static let werkInfo = Color(red: 0x7A / 255, green: 0xB3 / 255, blue: 0xF0 / 255)
 }
 
 enum WerkTheme {
@@ -73,7 +86,8 @@ struct WerkPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline.width(.expanded))
-            .foregroundStyle(Color.werkInk)
+            // Disabled: muted text, because ink on 35% copper is only ~1.5:1.
+            .foregroundStyle(isEnabled ? Color.werkInk : Color.werkMuted)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(Color.werkCopper.opacity(isEnabled ? 1 : 0.35), in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)

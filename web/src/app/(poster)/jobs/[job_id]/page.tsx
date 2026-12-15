@@ -53,14 +53,14 @@ export default async function JobDetailPage({ params }: { params: Promise<{ job_
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-3 text-sm">
-        <Link href="/jobs" className="text-brand-700 underline-offset-2 hover:underline">
+        <Link href="/jobs" className="text-copper underline-offset-2 hover:underline">
           ← My jobs
         </Link>
       </nav>
 
       <header className="mb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">{job.title}</h1>
+          <h1 className="display text-2xl">{job.title}</h1>
           <Badge
             tone={remaining === 0 ? 'neutral' : remaining <= 1 ? 'warn' : 'ok'}
             srText={
@@ -71,38 +71,38 @@ export default async function JobDetailPage({ params }: { params: Promise<{ job_
           </Badge>
         </div>
         {job.short_code ? (
-          <p className="mt-1 text-sm text-gray-600">
+          <p className="mt-1 text-sm text-muted">
             USSD code <span className="font-mono font-medium">{job.short_code}</span>
           </p>
         ) : null}
       </header>
 
-      <dl className="mb-8 grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+      <dl className="card mb-8 grid gap-x-8 gap-y-3 p-4 text-sm sm:grid-cols-2">
         <div>
-          <dt className="font-medium text-gray-500">Pay</dt>
-          <dd className="mt-0.5 text-gray-900">
+          <dt className="font-medium text-muted">Pay</dt>
+          <dd className="mt-0.5 text-paper">
             <Pay pesewas={job.pay_amount_pesewas} unit={job.pay_unit} />
           </dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-500">Starts</dt>
-          <dd className="mt-0.5 text-gray-900">{formatWhen(job.starts_at)}</dd>
+          <dt className="font-medium text-muted">Starts</dt>
+          <dd className="mt-0.5 text-paper">{formatWhen(job.starts_at)}</dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-500">Where</dt>
-          <dd className="mt-0.5 text-gray-900">
+          <dt className="font-medium text-muted">Where</dt>
+          <dd className="mt-0.5 text-paper">
             {job.area}
-            {job.landmark ? <span className="text-gray-600"> — {job.landmark}</span> : null}
+            {job.landmark ? <span className="text-muted"> — {job.landmark}</span> : null}
           </dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-500">Workers needed</dt>
-          <dd className="mt-0.5 text-gray-900">{job.slots}</dd>
+          <dt className="font-medium text-muted">Workers needed</dt>
+          <dd className="mt-0.5 text-paper">{job.slots}</dd>
         </div>
         {job.description ? (
           <div className="sm:col-span-2">
-            <dt className="font-medium text-gray-500">Details</dt>
-            <dd className="mt-0.5 max-w-prose whitespace-pre-line text-gray-900">
+            <dt className="font-medium text-muted">Details</dt>
+            <dd className="mt-0.5 max-w-prose whitespace-pre-line text-paper">
               {job.description}
             </dd>
           </div>
@@ -110,10 +110,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ job_
       </dl>
 
       <section aria-labelledby="applicants-heading">
-        <h2 id="applicants-heading" className="mb-1 text-lg font-semibold">
+        <h2 id="applicants-heading" className="display mb-1 text-lg">
           Applicants
         </h2>
-        <p className="mb-3 text-sm text-gray-600">
+        <p className="mb-3 text-sm text-muted">
           {applicants.length === 0
             ? 'Nobody has applied yet.'
             : applicantsRes.data?.next_cursor

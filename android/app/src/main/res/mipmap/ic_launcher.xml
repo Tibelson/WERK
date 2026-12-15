@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Oreo launchers: the same ink square with the W mark. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/brand" />
-    <item android:drawable="@drawable/ic_launcher_foreground" />
+    <item android:drawable="@color/ink" />
+    <item android:drawable="@mipmap/ic_launcher_foreground" />
 </layer-list>

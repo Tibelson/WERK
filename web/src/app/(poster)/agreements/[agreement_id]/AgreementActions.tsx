@@ -33,7 +33,7 @@ export function AgreementActions({
     return (
       <div
         role="status"
-        className="rounded-md border border-warn-700/30 bg-warn-50 px-4 py-3 text-sm text-warn-700"
+        className="card border border-pending/40 px-4 py-3 text-sm text-pending"
       >
         <p className="font-medium">On hold</p>
         <p className="mt-1">
@@ -55,13 +55,13 @@ export function AgreementActions({
           <button
             type="submit"
             disabled={donePending || alreadyConfirmed}
-            className="rounded-md bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+            className="btn-primary text-sm"
           >
             {alreadyConfirmed
               ? 'You confirmed the work'
               : donePending
                 ? 'Recording…'
-                : 'Confirm the work is done'}
+                : 'Confirm job done'}
           </button>
         </form>
 
@@ -70,7 +70,7 @@ export function AgreementActions({
           <button
             type="submit"
             disabled={paidPending || alreadyMarkedPaid}
-            className="rounded-md border border-brand-600 px-4 py-2.5 text-sm font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+            className="btn-secondary text-sm"
           >
             {alreadyMarkedPaid
               ? 'You marked this paid'
@@ -84,13 +84,13 @@ export function AgreementActions({
       {message ? (
         <p
           role={isError ? 'alert' : 'status'}
-          className={`text-sm ${isError ? 'text-danger-700' : 'text-ok-700'}`}
+          className={`text-sm ${isError ? 'text-danger' : 'text-ok'}`}
         >
           {message}
         </p>
       ) : null}
 
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-muted">
         WERK keeps a record of the agreed pay. It does not hold or transfer money — pay the worker
         directly in cash or mobile money.
       </p>
