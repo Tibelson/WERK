@@ -184,3 +184,22 @@ fun WerkOutlinedButton(
         content = content,
     )
 }
+
+/** Destructive action (Delete account): danger outline and text, pill. Words carry the meaning, not colour alone. */
+@Composable
+fun WerkDangerOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, if (enabled) WerkColors.danger else WerkColors.danger.copy(alpha = 0.4f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = WerkColors.danger, disabledContentColor = Muted.copy(alpha = 0.6f)),
+        modifier = modifier.heightIn(min = 48.dp),
+        content = content,
+    )
+}

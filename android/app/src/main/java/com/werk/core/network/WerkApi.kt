@@ -53,13 +53,9 @@ class WerkApi(
             auth = false,
         ).let { json.decodeFromString(it) }
 
-    suspend fun listJobs(cursor: String? = null): JobPage {
-        val q = buildString {
-            append("/v1/jobs?fields=compact")
-            if (cursor != null) append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
-        }
-        return json.decodeFromString(call("GET", q))
-    }
+    /** Browsing: [from] (ISO-8601) hides jobs that have already started. The server defaults it to now too. */
+    suspend fun listJobs(cursor: String? = null, from: String? = null): JobPage =
+        json.decodeFromString(call("GET", jobsPath(cursor, from)))
 
     suspend fun getJob(id: String): JobDto = json.decodeFromString(call("GET", "/v1/jobs/$id"))
 
@@ -80,6 +76,11 @@ class WerkApi(
 
     suspend fun updateMe(update: MeUpdateDto): MeDto =
         json.decodeFromString(call("PATCH", "/v1/me", json.encodeToString(MeUpdateDto.serializer(), update)))
+
+    /** DELETE /v1/me (204). Online only; 409 ACCOUNT_HAS_ACTIVE_WORK comes back as an [ApiException]. */
+    suspend fun deleteMe() {
+        call("DELETE", "/v1/me")
+    }
 
     override suspend fun putDevice(token: String) {
         call("PUT", "/v1/me/devices", json.encodeToString(DeviceTokenDto.serializer(), DeviceTokenDto("android", token)))
@@ -191,6 +192,12 @@ class WerkApi(
         private val JSON = "application/json".toMediaType()
         private val JPEG = "image/jpeg".toMediaType()
         private const val IDEMPOTENCY = "Idempotency-Key"
+
+        fun jobsPath(cursor: String?, from: String?): String = buildString {
+            append("/v1/jobs?fields=compact")
+            if (from != null) append("&from=").append(java.net.URLEncoder.encode(from, "UTF-8"))
+            if (cursor != null) append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
+        }
         val defaultJson = Json {
             ignoreUnknownKeys = true
             explicitNulls = false

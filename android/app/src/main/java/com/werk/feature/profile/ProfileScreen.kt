@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -32,9 +35,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.theme.WerkDangerOutlinedButton
 import com.werk.core.ui.theme.WerkOutlinedButton
 import com.werk.core.ui.theme.WerkPrimaryButton
 import com.werk.core.auth.maskPhone
@@ -59,6 +68,9 @@ data class ProfileActions(
     val onSyncNow: () -> Unit = {},
     val onUseUssd: () -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onDeleteAccount: () -> Unit = {},
+    val onConfirmDelete: () -> Unit = {},
+    val onCancelDelete: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +113,10 @@ fun ProfileScreen(state: ProfileUiState, actions: ProfileActions) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(12.dp))
+                WerkDangerOutlinedButton(onClick = actions.onDeleteAccount, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.delete_account))
+                }
             }
         }
     }
@@ -120,6 +136,60 @@ fun ProfileScreen(state: ProfileUiState, actions: ProfileActions) {
             dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    if (state.delete.confirming) DeleteAccountDialog(state.delete, actions)
+}
+
+/** Says plainly what is erased and what is kept (DELETE /v1/me in openapi.yaml) before anything happens. */
+@Composable
+private fun DeleteAccountDialog(d: DeleteState, actions: ProfileActions) {
+    AlertDialog(
+        onDismissRequest = actions.onCancelDelete,
+        title = { Text(stringResource(R.string.delete_account_title)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.delete_account_erased_heading),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(stringResource(R.string.delete_account_erased), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.delete_account_kept_heading),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(stringResource(R.string.delete_account_kept), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.delete_account_after), style = MaterialTheme.typography.bodyMedium)
+                val error = d.errorText ?: d.error?.let { stringResource(it) }
+                if (error != null) {
+                    Text(
+                        error,
+                        color = WerkColors.danger,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = actions.onConfirmDelete,
+                enabled = !d.isDeleting,
+                colors = ButtonDefaults.textButtonColors(contentColor = WerkColors.danger),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(if (d.isDeleting) R.string.delete_account_deleting else R.string.delete_account_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = actions.onCancelDelete, enabled = !d.isDeleting, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -231,6 +301,18 @@ private fun ProfilePreview() = WerkTheme {
 private fun ProfileEditPreview() = WerkTheme {
     ProfileScreen(
         ProfileUiState(me = previewMe, edit = ProfileEdit("Ama Owusu", "Adum", listOf("events"), null)),
+        ProfileActions(),
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF060708)
+@Composable
+private fun DeleteAccountBusyPreview() = WerkTheme {
+    ProfileScreen(
+        ProfileUiState(
+            me = previewMe,
+            delete = DeleteState(confirming = true, errorText = "Finish or report your accepted jobs before deleting your account."),
+        ),
         ProfileActions(),
     )
 }

@@ -14,24 +14,28 @@ data class Session(
 )
 
 /**
- * Holds the token pair. App-private storage only; tokens are never logged.
- * TODO(stage 7): move to Keystore-backed storage (docs/android.md §1).
+ * Holds the token pair. Tokens and the phone number are encrypted with an AndroidKeyStore
+ * AES-GCM key ([KeystoreTokenCipher]) before they reach SharedPreferences; user id and role
+ * are not secret and stay plain. Nothing here is ever logged.
+ *
+ * Upgrades from the plaintext store are migrated on first read (re-saved encrypted, plaintext
+ * deleted), so signed-in users stay signed in. If the key is lost or invalidated (decrypt
+ * throws), the session is cleared and the user signs in again: never a crash.
  */
-class SessionStore(context: Context) {
-    private val prefs = context.getSharedPreferences("werk_session", Context.MODE_PRIVATE)
+class SessionStore(private val prefs: SessionPrefs, private val cipher: TokenCipher) {
+    constructor(context: Context) : this(
+        SharedSessionPrefs(context.getSharedPreferences("werk_session", Context.MODE_PRIVATE)),
+        KeystoreTokenCipher(),
+    )
+
     private val state = MutableStateFlow(load())
     val session: StateFlow<Session?> = state.asStateFlow()
 
     val current: Session? get() = state.value
 
+    @Synchronized
     fun save(s: Session) {
-        prefs.edit()
-            .putString(K_ACCESS, s.accessToken)
-            .putString(K_REFRESH, s.refreshToken)
-            .putString(K_USER, s.userId)
-            .putString(K_ROLE, s.role)
-            .putString(K_PHONE, s.phone)
-            .apply()
+        persist(s)
         state.value = s
     }
 
@@ -40,28 +44,73 @@ class SessionStore(context: Context) {
         save(s.copy(accessToken = access, refreshToken = refresh))
     }
 
+    @Synchronized
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.clear()
         state.value = null
     }
 
+    /** Writes [s] encrypted. If the Keystore refuses, nothing is written: the session lives in memory only. */
+    private fun persist(s: Session) {
+        val encrypted = try {
+            mapOf(
+                K_ACCESS_ENC to cipher.encrypt(s.accessToken),
+                K_REFRESH_ENC to cipher.encrypt(s.refreshToken),
+                K_PHONE_ENC to cipher.encrypt(s.phone),
+            )
+        } catch (e: Exception) {
+            prefs.clear() // Never leave plaintext (or a stale pair) behind.
+            cipher.reset()
+            return
+        }
+        prefs.edit(put = encrypted + mapOf(K_USER to s.userId, K_ROLE to s.role), remove = LEGACY_KEYS)
+    }
+
     private fun load(): Session? {
-        val access = prefs.getString(K_ACCESS, null) ?: return null
+        if (prefs.get(K_ACCESS_ENC) != null) return loadEncrypted()
+        val legacy = loadLegacy() ?: return null
+        persist(legacy) // Migrate: encrypted copy in, plaintext out, in one commit.
+        return legacy
+    }
+
+    private fun loadEncrypted(): Session? = try {
+        Session(
+            accessToken = cipher.decrypt(prefs.get(K_ACCESS_ENC)!!),
+            refreshToken = prefs.get(K_REFRESH_ENC)?.let(cipher::decrypt).orEmpty(),
+            userId = prefs.get(K_USER).orEmpty(),
+            role = prefs.get(K_ROLE) ?: "worker",
+            phone = prefs.get(K_PHONE_ENC)?.let(cipher::decrypt).orEmpty(),
+        )
+    } catch (e: Exception) {
+        // Key invalidated (lock screen removed, backup restored to a new phone, …): sign out cleanly.
+        prefs.clear()
+        cipher.reset()
+        null
+    }
+
+    private fun loadLegacy(): Session? {
+        val access = prefs.get(K_ACCESS) ?: return null
         return Session(
             accessToken = access,
-            refreshToken = prefs.getString(K_REFRESH, "") ?: "",
-            userId = prefs.getString(K_USER, "") ?: "",
-            role = prefs.getString(K_ROLE, "worker") ?: "worker",
-            phone = prefs.getString(K_PHONE, "") ?: "",
+            refreshToken = prefs.get(K_REFRESH).orEmpty(),
+            userId = prefs.get(K_USER).orEmpty(),
+            role = prefs.get(K_ROLE) ?: "worker",
+            phone = prefs.get(K_PHONE).orEmpty(),
         )
     }
 
-    private companion object {
+    internal companion object {
+        // Before stage 7 these held plaintext; only read now, to migrate.
         const val K_ACCESS = "access"
         const val K_REFRESH = "refresh"
+        const val K_PHONE = "phone"
+        val LEGACY_KEYS = listOf(K_ACCESS, K_REFRESH, K_PHONE)
+
+        const val K_ACCESS_ENC = "access_enc"
+        const val K_REFRESH_ENC = "refresh_enc"
+        const val K_PHONE_ENC = "phone_enc"
         const val K_USER = "user_id"
         const val K_ROLE = "role"
-        const val K_PHONE = "phone"
     }
 }
 

@@ -28,12 +28,20 @@ interface ProfileRepository {
     suspend fun updateProfile(before: MeEntity?, edit: ProfileEdit)
     /** POST /v1/verifications, then refresh the tier. The ID number is not kept anywhere. */
     suspend fun submitVerification(idType: String, idNumber: String, jpeg: ByteArray)
+    /**
+     * DELETE /v1/me, then wipe this phone (Room, outbox, drafts, session). Push tokens are
+     * deleted by the server, so nothing is unregistered here. Throws IOException offline and
+     * ApiException (409 ACCOUNT_HAS_ACTIVE_WORK) when the server refuses; nothing is wiped then.
+     */
+    suspend fun deleteAccount()
 }
 
 class DefaultProfileRepository(
     private val db: WerkDatabase,
     private val api: WerkApi,
     private val session: SessionStore,
+    /** Clears everything local; runs only after the server said 204. */
+    private val wipeLocal: suspend () -> Unit = {},
 ) : ProfileRepository {
     override fun me() = db.me().observe()
 
@@ -47,6 +55,11 @@ class DefaultProfileRepository(
     override suspend fun submitVerification(idType: String, idNumber: String, jpeg: ByteArray) {
         api.submitVerification(idType, idNumber, jpeg, consent = true)
         runCatching { refreshMe() }
+    }
+
+    override suspend fun deleteAccount() {
+        api.deleteMe()
+        wipeLocal()
     }
 
     private suspend fun save(dto: MeDto) {

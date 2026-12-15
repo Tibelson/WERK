@@ -18,7 +18,11 @@ import com.werk.core.sync.RoomSyncStore
 import com.werk.core.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.buildJsonObject
@@ -28,6 +32,7 @@ import java.util.UUID
 
 /** Everything screens read and write. Reads come from Room only; the network only writes into Room. */
 interface WerkRepository {
+    /** Open jobs that have not started yet; "now" is re-read every minute while collected. */
     fun openJobs(): Flow<List<JobEntity>>
     fun job(id: String): Flow<JobEntity?>
     fun applicationForJob(jobId: String): Flow<ApplicationEntity?>
@@ -70,7 +75,8 @@ class DefaultWerkRepository(
     private fun <T> forUser(block: (Session) -> Flow<T>, empty: T): Flow<T> =
         session.session.flatMapLatest { s -> if (s == null) flowOf(empty) else block(s) }
 
-    override fun openJobs() = db.jobs().observeOpen()
+    override fun openJobs(): Flow<List<JobEntity>> =
+        nowTicker(clock).flatMapLatest { now -> db.jobs().observeOpen(Instant.ofEpochMilli(now).toString()) }
     override fun job(id: String) = db.jobs().observe(id)
     override fun applicationForJob(jobId: String): Flow<ApplicationEntity?> =
         forUser({ db.applications().observeForJob(jobId, it.userId) }, null)
@@ -82,7 +88,8 @@ class DefaultWerkRepository(
 
     override suspend fun refreshJobs() {
         // Up to 3 pages (60 jobs, ~15 KB gzipped); the rest arrive through sync/changes.
-        val items = collectPages(3) { c -> api.listJobs(c).let { it.items to it.nextCursor } }
+        val from = Instant.ofEpochMilli(clock()).toString()
+        val items = collectPages(3) { c -> api.listJobs(c, from).let { it.items to it.nextCursor } }
         db.withTransaction {
             for (dto in items) db.jobs().upsert(dto.toEntity(db.jobs().get(dto.id)))
             db.meta().put(com.werk.core.database.SyncMeta(RoomSyncStore.KEY_LAST_SYNCED, clock().toString()))
@@ -161,11 +168,28 @@ class DefaultWerkRepository(
 
     override suspend fun signOut() {
         runCatching { beforeSignOut() }
+        clearLocal()
+    }
+
+    /**
+     * Session, Room (outbox included), drafts and scheduled sync. Used by sign-out and account
+     * deletion. Not cancellable: clearing the session tears down the screen (and its scope) that
+     * called this, and a half-done wipe would leave the last user's data on the phone.
+     */
+    suspend fun clearLocal() = withContext(NonCancellable) {
         session.clear()
         db.withTransaction {
             db.jobs().clear(); db.applications().clear(); db.agreements().clear()
             db.outbox().clear(); db.meta().clear(); db.me().clear(); db.applicants().clear(); db.registeredWorkers().clear()
         }
         onSignedOut()
+    }
+}
+
+/** The current time now, then once every [periodMs] for as long as it is collected. */
+fun nowTicker(clock: () -> Long, periodMs: Long = 60_000): Flow<Long> = flow {
+    while (true) {
+        emit(clock())
+        delay(periodMs)
     }
 }

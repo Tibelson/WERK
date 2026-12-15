@@ -8,8 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface JobDao {
-    @Query("SELECT * FROM jobs WHERE status = 'open' ORDER BY startsAt DESC")
-    fun observeOpen(): Flow<List<JobEntity>>
+    /**
+     * Open jobs that have not started yet. [now] is an ISO-8601 instant; julianday() parses
+     * both sides, so "…:00Z" and "…:00.000Z" compare correctly (a plain string compare would not).
+     */
+    @Query(
+        """SELECT * FROM jobs WHERE status = 'open' AND julianday(startsAt) >= julianday(:now)
+           ORDER BY startsAt DESC""",
+    )
+    fun observeOpen(now: String): Flow<List<JobEntity>>
 
     @Query("SELECT * FROM jobs WHERE id = :id")
     fun observe(id: String): Flow<JobEntity?>

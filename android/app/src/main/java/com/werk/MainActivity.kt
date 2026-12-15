@@ -356,6 +356,9 @@ private fun MainScaffold(c: AppContainer, role: String) {
                         onSyncNow = { c.repository.syncNow(); vm.refresh() },
                         onUseUssd = { dial("tel:" + Uri.encode(ussd)) },
                         onSignOut = { scope.launch { c.repository.signOut() } },
+                        onDeleteAccount = vm::askDelete,
+                        onConfirmDelete = vm::confirmDelete,
+                        onCancelDelete = vm::cancelDelete,
                     ),
                 )
             }

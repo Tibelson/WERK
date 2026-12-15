@@ -34,7 +34,17 @@ class ProfileViewModelTest {
         var updateError: Exception? = null
         val updates = mutableListOf<ProfileEdit>()
         val verifications = mutableListOf<Pair<String, Int>>()
+        var deleteError: Exception? = null
+        var deleteCalls = 0
+        /** Stands in for the local wipe the real repository does after a 204. */
+        var wiped = false
         override fun me() = me
+        override suspend fun deleteAccount() {
+            deleteCalls++
+            deleteError?.let { throw it }
+            wiped = true
+            me.value = null
+        }
         override suspend fun refreshMe() { refreshError?.let { throw it } }
         override suspend fun updateProfile(before: MeEntity?, edit: ProfileEdit) {
             updateError?.let { throw it }
@@ -114,5 +124,67 @@ class ProfileViewModelTest {
         val d = profileDiff(ama, ProfileEdit("Ama", "Kejetia", listOf("events"), "Hi"))!!
         assertNull(d.name); assertNull(d.categories)
         assertEquals("Kejetia", d.area); assertEquals("Hi", d.bio)
+    }
+
+    @Test fun `delete account 204 wipes the phone and closes the dialog`() = runTest {
+        val repo = FakeProfile().apply { me.value = ama }
+        val vm = ProfileViewModel(repo, ctx, "srv")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        vm.askDelete()
+        assertTrue(vm.state.value.delete.confirming)
+        assertEquals("asking does not delete", 0, repo.deleteCalls)
+        vm.confirmDelete()
+        assertEquals(1, repo.deleteCalls)
+        assertTrue(repo.wiped)
+        assertEquals(com.werk.feature.profile.DeleteState(), vm.state.value.delete)
+    }
+
+    @Test fun `delete account 409 shows the server's reason and keeps the account`() = runTest {
+        val reason = "Finish or report your accepted jobs before deleting your account."
+        val repo = FakeProfile().apply {
+            me.value = ama
+            deleteError = ApiException(409, "ACCOUNT_HAS_ACTIVE_WORK", reason)
+        }
+        val vm = ProfileViewModel(repo, ctx, "srv")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        vm.askDelete()
+        vm.confirmDelete()
+        val d = vm.state.value.delete
+        assertTrue("dialog stays open", d.confirming)
+        assertEquals(false, d.isDeleting)
+        assertEquals(reason, d.errorText)
+        assertEquals(R.string.delete_account_busy, d.error)
+        assertEquals(false, repo.wiped)
+        assertEquals("Ama", vm.state.value.me?.name)
+    }
+
+    @Test fun `delete account offline says it needs a connection and does not call the server`() = runTest {
+        val repo = FakeProfile().apply { me.value = ama }
+        val vm = ProfileViewModel(repo, ctx, "srv")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        ctx.value = ctx.value.copy(online = false)
+        vm.askDelete()
+        vm.confirmDelete()
+        assertEquals(R.string.delete_account_offline, vm.state.value.delete.error)
+        assertEquals(0, repo.deleteCalls)
+
+        // Connection drops mid-request: same message, nothing wiped.
+        ctx.value = ctx.value.copy(online = true)
+        repo.deleteError = IOException()
+        vm.confirmDelete()
+        assertEquals(R.string.delete_account_offline, vm.state.value.delete.error)
+        assertEquals(false, repo.wiped)
+    }
+
+    @Test fun `delete account other errors are generic and cancel closes the dialog`() = runTest {
+        val repo = FakeProfile().apply { me.value = ama; deleteError = ApiException(500, "INTERNAL", "boom") }
+        val vm = ProfileViewModel(repo, ctx, "srv")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        vm.askDelete()
+        vm.confirmDelete()
+        assertEquals(R.string.error_generic, vm.state.value.delete.error)
+        assertNull("internal messages are not shown", vm.state.value.delete.errorText)
+        vm.cancelDelete()
+        assertEquals(false, vm.state.value.delete.confirming)
     }
 }

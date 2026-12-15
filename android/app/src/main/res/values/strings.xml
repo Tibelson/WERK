@@ -149,6 +149,18 @@
     <string name="sign_out_confirm_pending">%1$d actions have not been sent yet. Signing out will discard them.</string>
     <string name="sign_out_confirm">Saved jobs are removed from this phone.</string>
     <string name="server">Server: %1$s</string>
+    <!-- Delete account: wording follows DELETE /v1/me in openapi.yaml. -->
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_erased_heading">Erased</string>
+    <string name="delete_account_erased">Your phone number, name, area, bio and kinds of work, and every ID you sent us with its photos. Notifications stop. Your open jobs are cancelled and applications you are waiting on are withdrawn.</string>
+    <string name="delete_account_kept_heading">Kept</string>
+    <string name="delete_account_kept">Finished jobs, payment records, reports and ratings stay, because the other person relies on them. They show \"Deleted user\", never your number.</string>
+    <string name="delete_account_after">This cannot be undone. Everything saved on this phone is removed too. You can sign up again later with the same number, as a new account.</string>
+    <string name="delete_account_confirm">Delete my account</string>
+    <string name="delete_account_deleting">Deleting…</string>
+    <string name="delete_account_offline">Deleting your account needs a connection. Connect to the internet and try again.</string>
+    <string name="delete_account_busy">Finish or report your accepted jobs before deleting your account.</string>
     <string name="sync_now">Sync now</string>
     <string name="profile_name">Name</string>
     <string name="profile_area">Area</string>

@@ -44,16 +44,17 @@ class AppContainer(context: Context) {
         if (BuildConfig.FAKE_PUSH_TOKEN) com.werk.core.push.FakePushTokens(app) else com.werk.core.push.NoPushTokens,
     )
 
-    val repository: WerkRepository = DefaultWerkRepository(
+    private val werkRepository = DefaultWerkRepository(
         db, api, session, scheduler,
         onSignedOut = { scheduler.cancelAll(); drafts.clear() },
         beforeSignOut = { push.unregister() },
         afterSignIn = { push.register() },
     )
+    val repository: WerkRepository = werkRepository
 
     val photos = com.werk.core.image.PhotoLoader(app)
 
-    val profile: ProfileRepository = DefaultProfileRepository(db, api, session)
+    val profile: ProfileRepository = DefaultProfileRepository(db, api, session, wipeLocal = { werkRepository.clearLocal() })
     val agent: com.werk.core.data.AgentRepository = com.werk.core.data.DefaultAgentRepository(db, api, scheduler)
     val poster: com.werk.core.data.PosterRepository = com.werk.core.data.DefaultPosterRepository(db, api, session, scheduler)
 

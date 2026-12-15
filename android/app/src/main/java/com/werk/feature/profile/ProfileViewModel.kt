@@ -33,9 +33,18 @@ data class ProfileUiState(
     val isLoading: Boolean = false,
     @StringRes val error: Int? = null,
     @StringRes val message: Int? = null,
+    val delete: DeleteState = DeleteState(),
 ) {
     val tier: String get() = me?.verificationTier ?: "phone"
 }
+
+/** The "Delete account" dialog. [errorText] is the server's own words (409); [error] is ours. */
+data class DeleteState(
+    val confirming: Boolean = false,
+    val isDeleting: Boolean = false,
+    @StringRes val error: Int? = null,
+    val errorText: String? = null,
+)
 
 /** Inputs the ViewModel does not own (session, outbox count, network), so it stays JVM-testable. */
 data class ProfileContext(
@@ -52,6 +61,7 @@ private data class Local(
     val isLoading: Boolean = true,
     val error: Int? = null,
     val message: Int? = null,
+    val delete: DeleteState = DeleteState(),
 )
 
 class ProfileViewModel(
@@ -68,7 +78,7 @@ class ProfileViewModel(
             me = me, phone = me?.phone ?: c.phone, role = me?.role ?: c.role, pendingOps = c.pendingOps,
             isOffline = !c.online, lastUpdated = c.lastUpdated, server = server,
             edit = l.edit, isSaving = l.isSaving, isLoading = l.isLoading && me == null,
-            error = l.error, message = l.message,
+            error = l.error, message = l.message, delete = l.delete,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState(server = server))
 
@@ -117,4 +127,41 @@ class ProfileViewModel(
     }
 
     fun messageShown() = local.update { it.copy(message = null) }
+
+    fun askDelete() = local.update { it.copy(delete = DeleteState(confirming = true)) }
+
+    fun cancelDelete() {
+        if (local.value.delete.isDeleting) return
+        local.update { it.copy(delete = DeleteState()) }
+    }
+
+    /**
+     * DELETE /v1/me. On 204 the repository wipes the phone and the session, and the app returns
+     * to sign-in by itself. On 409 the account stays and the server's reason is shown.
+     */
+    fun confirmDelete() {
+        val d = local.value.delete
+        if (d.isDeleting) return
+        if (!online) return setDelete { it.copy(error = R.string.delete_account_offline, errorText = null) }
+        setDelete { it.copy(isDeleting = true, error = null, errorText = null) }
+        viewModelScope.launch {
+            try {
+                repo.deleteAccount()
+                setDelete { DeleteState() }
+            } catch (e: IOException) {
+                setDelete { it.copy(isDeleting = false, error = R.string.delete_account_offline) }
+            } catch (e: ApiException) {
+                val busy = e.code == "ACCOUNT_HAS_ACTIVE_WORK"
+                setDelete {
+                    it.copy(
+                        isDeleting = false,
+                        error = if (busy) R.string.delete_account_busy else R.string.error_generic,
+                        errorText = if (busy) e.message?.takeIf { m -> m.isNotBlank() } else null,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun setDelete(f: (DeleteState) -> DeleteState) = local.update { it.copy(delete = f(it.delete)) }
 }
