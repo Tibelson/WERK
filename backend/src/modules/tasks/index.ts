@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Tx } from '../../platform/db/pool.ts';
-import { NotFound, NotAllowed, ReportOpen } from '../../platform/errors.ts';
+import { NotFound, NotAllowed, ReportOpen, AccountHasActiveWork } from '../../platform/errors.ts';
+import * as jobs from '../jobs/index.ts';
 import * as repo from './repo.ts';
 
 /**
@@ -118,3 +119,27 @@ export {
   listCompletionsChanged,
   type CompletionFeedPosition,
 } from './repo.ts';
+
+// ───────────────────────────── account deletion ─────────────────────────────
+
+/** How far back an unconfirmed agreement still counts as unfinished work. */
+const ACTIVE_WINDOW_MS = 14 * 24 * 60 * 60_000;
+
+/**
+ * May this user delete their account? Not while they have accepted work the
+ * other party still depends on: an agreement with an open report, or one that
+ * is not yet confirmed by both sides and started in the last 14 days or later.
+ * (An agreement abandoned unconfirmed for longer must not block erasure
+ * forever.) Throws `AccountHasActiveWork` when they may not.
+ */
+export async function assertNoActiveWork(tx: Tx, userId: string): Promise<void> {
+  const ids = await jobs.listAgreementIdsForUser(tx, userId);
+  const cutoff = Date.now() - ACTIVE_WINDOW_MS;
+  for (const id of ids) {
+    if (await repo.hasOpenReport(tx, id)) throw new AccountHasActiveWork();
+    const c = await repo.findCompletion(tx, id);
+    if (c?.worker_confirmed_at && c?.poster_confirmed_at) continue;
+    const a = await jobs.getAgreement(tx, id);
+    if (a && new Date(a.starts_at).getTime() >= cutoff) throw new AccountHasActiveWork();
+  }
+}

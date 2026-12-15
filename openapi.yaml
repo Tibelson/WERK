@@ -19,6 +19,9 @@ info:
       `Idempotency-Key`.** The client generates a UUID per operation; it is both
       the idempotency key and, for applications and reports, the row id.
       Replaying a key returns the original result unchanged — never a duplicate.
+      A key belongs to the user who first sent it, for one operation: anyone
+      else presenting it (or the same user for another operation) gets
+      `409 IDEMPOTENCY_KEY_REUSED` and never the stored result.
     - **Lists are cursor-paginated**, page size 20. Cursors are opaque; never
       construct or parse one, and never substitute a timestamp.
     - **`fields=compact`** returns only what a list row renders (~200 bytes per
@@ -1369,6 +1372,7 @@ components:
         - CONSENT_REQUIRED
         - PHONE_TAKEN
         - ACCOUNT_HAS_ACTIVE_WORK
+        - IDEMPOTENCY_KEY_REUSED
 
     Error:
       type: object

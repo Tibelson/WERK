@@ -16,6 +16,16 @@ const schema = z.object({
   REFRESH_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  // Sign-in codes sent across all numbers per 24 h. Each is an SMS we pay for,
+  // so this caps toll fraud (someone pumping codes to premium numbers).
+  OTP_DAILY_LIMIT: z.coerce.number().int().positive().default(2000),
+  OTP_REQUESTS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(20),
+  // Requests per minute per signed-in user, or per IP when signed out.
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  // Express 'trust proxy': which hops may tell us the client IP. 'loopback'
+  // trusts the web app running on the same host; on Render use the private
+  // network ('uniquelocal') so the web server's X-Forwarded-For is honoured.
+  TRUST_PROXY: z.string().default('loopback'),
   // 'silent' is a real pino level and is what tests use.
   LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SMS_PROVIDER: z.enum(['fake', 'africastalking']).default('fake'),

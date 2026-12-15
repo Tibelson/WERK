@@ -75,7 +75,7 @@ export function jobFull(
       ? {
           id: extras.poster.id,
           // The poster's own name, never their phone number.
-          display_name: extras.poster.name ?? 'WERK poster',
+          display_name: extras.poster.deleted_at ? 'Deleted user' : (extras.poster.name ?? 'WERK poster'),
           type: 'individual' as const,
           verified: extras.posterVerified ?? false,
         }
@@ -112,7 +112,7 @@ export function applicant(
   return {
     application_id: app.id,
     worker_id: app.worker_id,
-    name: user.name ?? 'Worker',
+    name: user.deleted_at ? 'Deleted user' : (user.name ?? 'Worker'),
     status: app.status,
     verification_tier: user.verification_tier,
     rating_avg: stats?.rating_avg ?? null,

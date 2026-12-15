@@ -50,6 +50,15 @@ export async function requestOtp(
   const since = new Date(Date.now() - 15 * 60_000);
   if ((await repo.countRecentOtps(tx, phone, since)) >= 5) throw new RateLimited();
 
+  // A daily ceiling across all numbers: each code is an SMS we pay for, and a
+  // script spraying codes at premium-rate numbers (toll fraud) would otherwise
+  // be limited only per number.
+  const day = new Date(Date.now() - 24 * 60 * 60_000);
+  if ((await repo.countOtpsSince(tx, day)) >= c.OTP_DAILY_LIMIT) {
+    logger.error({ event: 'otp.daily_limit_reached', limit: c.OTP_DAILY_LIMIT }, 'daily sign-in code limit reached');
+    throw new RateLimited('Sign-in is busy right now. Please try again later.');
+  }
+
   const code = generateCode();
   await repo.insertOtp(tx, {
     phone,
@@ -153,7 +162,7 @@ export async function verifyOtp(tx: Tx, raw: z.input<typeof verifyInput>): Promi
 export async function refreshTokens(tx: Tx, refreshToken: string) {
   const claims = await verifyToken(refreshToken, 'refresh');
   const user = await repo.findUser(tx, claims.sub);
-  if (!user) throw new NotFound('That account no longer exists.');
+  if (!user || user.deleted_at) throw new NotFound('That account no longer exists.');
   return { tokens: await issueTokens(user.id, user.role), user };
 }
 
@@ -415,3 +424,35 @@ export async function answerRegistration(
   }
   return args.accept ? 'confirmed' : 'removed';
 }
+
+// ───────────────────────────── account deletion ─────────────────────────────
+
+/**
+ * Erase the account holder's personal data (Act 843), keeping the row that
+ * finished agreements, payments, reports and ratings point at. Runs inside the
+ * caller's transaction, after the other modules have released the user's open
+ * work. Audited. Returns ID image keys to delete from storage after commit.
+ */
+export async function eraseAccount(
+  tx: Tx,
+  args: { userId: string; requestId?: string | null },
+): Promise<{ imageKeys: string[] }> {
+  const user = await repo.findUser(tx, args.userId);
+  if (!user || user.deleted_at) throw new NotFound('That account no longer exists.');
+  const { imageKeys, phone } = await repo.eraseUser(tx, args.userId);
+  await repo.writeAudit(tx, {
+    actorId: args.userId,
+    actorRole: user.role,
+    action: 'account.deleted',
+    targetType: 'user',
+    targetId: args.userId,
+    requestId: args.requestId ?? null,
+  });
+  logger.info(
+    { event: 'account.deleted', userId: args.userId, phone: phone ? maskPhone(phone) : null, images: imageKeys.length },
+    'account deleted',
+  );
+  return { imageKeys };
+}
+
+export { isActiveUser } from './repo.ts';

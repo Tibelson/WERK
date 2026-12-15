@@ -278,3 +278,8 @@ export async function hasRated(tx: Tx, agreementId: string, raterId: string): Pr
   ]);
   return rows.length > 0;
 }
+
+/** Forget every push token of a deleted account. */
+export async function forgetUserDevices(tx: Tx, userId: string): Promise<void> {
+  await tx.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
+}

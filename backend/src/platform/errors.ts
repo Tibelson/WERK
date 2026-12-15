@@ -25,7 +25,9 @@ export type ErrorCode =
   | 'REPORT_OPEN'
   | 'IMAGE_TOO_LARGE'
   | 'CONSENT_REQUIRED'
-  | 'PHONE_TAKEN';
+  | 'PHONE_TAKEN'
+  | 'ACCOUNT_HAS_ACTIVE_WORK'
+  | 'IDEMPOTENCY_KEY_REUSED';
 
 export class DomainError extends Error {
   readonly code: ErrorCode;
@@ -110,6 +112,11 @@ export class ConsentRequired extends DomainError {
 export class ImageTooLarge extends DomainError {
   constructor(message = 'That photo is too large. Take it again at a lower quality.') {
     super('IMAGE_TOO_LARGE', message, 413, 'image');
+  }
+}
+export class AccountHasActiveWork extends DomainError {
+  constructor(message = 'Finish or report your accepted jobs before deleting your account.') {
+    super('ACCOUNT_HAS_ACTIVE_WORK', message, 409);
   }
 }
 export class PhoneTaken extends DomainError {

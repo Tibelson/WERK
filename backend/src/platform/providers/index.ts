@@ -34,6 +34,8 @@ export type StoredObject = { bytes: Buffer; contentType: string };
 export interface ObjectStore {
   put(key: string, bytes: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
+  /** Remove an object; a missing one is not an error. */
+  delete(key: string): Promise<void>;
 }
 
 export type Providers = {

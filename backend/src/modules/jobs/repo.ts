@@ -287,7 +287,7 @@ export async function listJobsChanged(
   const vals: unknown[] = pos ? [] : [userId];
   const scope = pos
     ? 'TRUE'
-    : `(status = 'open' OR poster_id = $1
+    : `((status = 'open' AND starts_at > now()) OR poster_id = $1
         OR id IN (SELECT job_id FROM applications WHERE worker_id = $1))`;
   const where = afterPosition(pos, vals);
   vals.push(limit);
@@ -352,4 +352,24 @@ export async function listAgreementIdsForUser(tx: Tx, userId: string): Promise<s
 export async function findJobByShortCode(tx: Tx, code: string): Promise<Job | null> {
   const { rows } = await tx.query<Job>('SELECT * FROM jobs WHERE short_code = $1', [code.toUpperCase()]);
   return rows[0] ?? null;
+}
+
+/** Cancel a deleted user's open jobs and withdraw their pending applications. */
+export async function releaseUserWork(tx: Tx, userId: string): Promise<{ jobsCancelled: number; applicationsWithdrawn: number }> {
+  const jobsRes = await tx.query(
+    `UPDATE jobs SET status = 'cancelled', updated_at = now() WHERE poster_id = $1 AND status = 'open'`,
+    [userId],
+  );
+  // Pending applications to those cancelled jobs are closed too, so workers
+  // see "rejected" rather than waiting on a poster who no longer exists.
+  await tx.query(
+    `UPDATE applications SET status = 'rejected', updated_at = now()
+     WHERE status = 'pending' AND job_id IN (SELECT id FROM jobs WHERE poster_id = $1)`,
+    [userId],
+  );
+  const appsRes = await tx.query(
+    `UPDATE applications SET status = 'withdrawn', updated_at = now() WHERE worker_id = $1 AND status = 'pending'`,
+    [userId],
+  );
+  return { jobsCancelled: jobsRes.rowCount ?? 0, applicationsWithdrawn: appsRes.rowCount ?? 0 };
 }

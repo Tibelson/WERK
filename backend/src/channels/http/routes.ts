@@ -3,6 +3,7 @@ import { withTransaction } from '../../platform/db/pool.ts';
 import { runOnce } from '../../platform/idempotency.ts';
 import { NotFound, NotAllowed, ConsentRequired, ImageTooLarge } from '../../platform/errors.ts';
 import type { Providers } from '../../platform/providers/index.ts';
+import { logger } from '../../platform/log.ts';
 import * as identity from '../../modules/identity/index.ts';
 import * as jobs from '../../modules/jobs/index.ts';
 import * as tasks from '../../modules/tasks/index.ts';
@@ -11,6 +12,7 @@ import * as notifications from '../../modules/notifications/index.ts';
 import { authenticate, requireRole, handle, idempotencyKey, param } from './middleware.ts';
 import * as s from './serializers.ts';
 import { PAGE_SIZE, decodePageCursor, toPage } from './paging.ts';
+import type { Request, Response } from 'express';
 import { MAX_IMAGE_BYTES, parseMultipart, readIdImage, signFileLink, verifyFileLink } from './files.ts';
 import { afterAccepted, afterRejected, afterPayment, afterReportResolved, afterOtpRequested } from '../after-commit.ts';
 
@@ -21,6 +23,18 @@ import { afterAccepted, afterRejected, afterPayment, afterReportResolved, afterO
  * that USSD and sync call, and serialises the result (AGENTS.md rule 3). No
  * business rule and no SQL lives in this file.
  */
+/**
+ * A stored rejection from `runOnce`, as the contract's 409. A reused key gets
+ * its own message; every business refusal keeps the route's own wording.
+ */
+function sendRejection(req: Request, res: Response, reason: string, fallbackMessage: string): void {
+  const message =
+    reason === 'IDEMPOTENCY_KEY_REUSED'
+      ? 'That Idempotency-Key was already used for another request. Send a new one.'
+      : fallbackMessage;
+  res.status(409).json({ error: { code: reason, message, request_id: req.requestId } });
+}
+
 export function createRoutes(providers: Providers): Router {
   const r = Router();
 
@@ -90,6 +104,30 @@ export function createRoutes(providers: Providers): Router {
         return { user: u, stats: await identity.getWorkerStats(tx, u.id) };
       });
       res.json(s.me(user, stats));
+    }),
+  );
+
+  r.delete(
+    '/me',
+    authenticate,
+    handle(async (req, res) => {
+      const userId = req.user!.id;
+      // One transaction: either the account is fully released and erased, or
+      // nothing changed. Each module acts on its own tables only.
+      const { imageKeys } = await withTransaction(async (tx) => {
+        await tasks.assertNoActiveWork(tx, userId);
+        await jobs.releaseUserWork(tx, userId);
+        await notifications.forgetUserDevices(tx, userId);
+        return identity.eraseAccount(tx, { userId, requestId: req.requestId });
+      });
+      // Images go after commit: a failed delete leaves an orphaned encrypted
+      // file (logged), never a database row pointing at a missing image.
+      for (const key of imageKeys) {
+        await providers.files.delete(key).catch((err: unknown) =>
+          logger.warn({ event: 'account.image_delete_failed', requestId: req.requestId, err: String(err) }, 'image not deleted'),
+        );
+      }
+      res.status(204).end();
     }),
   );
 
@@ -190,7 +228,8 @@ export function createRoutes(providers: Providers): Router {
             : await jobs.browseJobs(tx, {
                 category: q.category ? String(q.category) : undefined,
                 area: q.area ? String(q.area) : undefined,
-                from: q.from ? new Date(String(q.from)) : undefined,
+                // Workers never see a job that has already started (contract: defaults to now).
+                from: q.from ? new Date(String(q.from)) : new Date(),
                 minPay: q.min_pay_pesewas ? Number(q.min_pay_pesewas) : undefined,
                 limit: PAGE_SIZE + 1,
                 after,
@@ -309,9 +348,7 @@ export function createRoutes(providers: Providers): Router {
       });
 
       if (outcome.status === 'rejected') {
-        res.status(409).json({
-          error: { code: outcome.reason, message: 'That application could not be accepted.', request_id: req.requestId },
-        });
+        sendRejection(req, res, outcome.reason, 'That application could not be accepted.');
         return;
       }
       // Through the serializer, never the raw row: the row carries
@@ -336,9 +373,7 @@ export function createRoutes(providers: Providers): Router {
       );
 
       if (outcome.status === 'rejected') {
-        res.status(409).json({
-          error: { code: outcome.reason, message: 'All slots for this job are already filled.', request_id: req.requestId },
-        });
+        sendRejection(req, res, outcome.reason, 'All slots for this job are already filled.');
         return;
       }
 
@@ -433,9 +468,7 @@ export function createRoutes(providers: Providers): Router {
         ),
       );
       if (outcome.status === 'rejected') {
-        res.status(409).json({
-          error: { code: outcome.reason, message: 'This is on hold while a reported problem is reviewed.', request_id: req.requestId },
-        });
+        sendRejection(req, res, outcome.reason, 'This is on hold while a reported problem is reviewed.');
         return;
       }
       const open = await withTransaction((tx) => tasks.hasOpenReport(tx, a.id));
@@ -462,9 +495,7 @@ export function createRoutes(providers: Providers): Router {
         ),
       );
       if (outcome.status === 'rejected') {
-        res.status(409).json({
-          error: { code: outcome.reason, message: 'That could not be recorded.', request_id: req.requestId },
-        });
+        sendRejection(req, res, outcome.reason, 'That could not be recorded.');
         return;
       }
       await afterPayment(providers, a, String(req.body?.declaration));
@@ -494,7 +525,7 @@ export function createRoutes(providers: Providers): Router {
         ),
       );
       if (outcome.status === 'rejected') {
-        res.status(409).json({ error: { code: outcome.reason, message: 'Could not open the report.', request_id: req.requestId } });
+        sendRejection(req, res, outcome.reason, 'Could not open the report.');
         return;
       }
       res.status(201).json(s.report(outcome.result as tasks.Report));
@@ -525,7 +556,7 @@ export function createRoutes(providers: Providers): Router {
         );
       });
       if (outcome.status === 'rejected') {
-        res.status(409).json({ error: { code: outcome.reason, message: 'Could not record the rating.', request_id: req.requestId } });
+        sendRejection(req, res, outcome.reason, 'Could not record the rating.');
         return;
       }
       res.status(201).json(s.rating(outcome.result as Parameters<typeof s.rating>[0]));

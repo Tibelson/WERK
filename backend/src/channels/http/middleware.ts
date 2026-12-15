@@ -61,6 +61,10 @@ export async function authenticate(
     const token = header.startsWith('Bearer ') ? header.slice(7) : '';
     if (!token) throw new (await import('../../platform/errors.ts')).Unauthorized();
     const claims = await identity.verifyToken(token, 'access');
+    // A deleted account's tokens stop working at once, not when they expire.
+    if (!(await withTransaction((tx) => identity.isActiveUser(tx, claims.sub)))) {
+      throw new (await import('../../platform/errors.ts')).Unauthorized('This account no longer exists.');
+    }
     req.user = { id: claims.sub, role: claims.role };
     next();
   } catch (err) {

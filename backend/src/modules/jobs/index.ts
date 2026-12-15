@@ -37,6 +37,7 @@ export {
   listApplicationsChanged,
   listAgreementsChanged,
   listAgreementIdsForUser,
+  releaseUserWork,
   type FeedPosition,
   type WithPosition,
 } from './repo.ts';

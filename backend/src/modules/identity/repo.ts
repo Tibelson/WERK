@@ -11,6 +11,7 @@ export type Tier = 'phone' | 'id_submitted' | 'id_verified';
 
 export type User = {
   id: string;
+  /** NULL only after the account was deleted (`deleted_at`). */
   phone: string;
   name: string | null;
   role: Role;
@@ -21,6 +22,8 @@ export type User = {
   agent_id: string | null;
   /** NULL only for an agent-registered worker who has not yet proved the phone is theirs. */
   confirmed_at: Date | null;
+  /** Set when the account holder deleted the account; phone is then NULL. */
+  deleted_at: Date | null;
   created_at: Date;
 };
 
@@ -357,4 +360,47 @@ export async function deleteUnconfirmedAgentUser(tx: Tx, userId: string): Promis
     [userId],
   );
   return (rowCount ?? 0) > 0;
+}
+
+/** Sign-in codes issued since `since`, across every number (the daily SMS cap). */
+export async function countOtpsSince(tx: Tx, since: Date): Promise<number> {
+  const { rows } = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM otp_codes WHERE created_at > $1', [since]);
+  return rows[0]?.n ?? 0;
+}
+
+/**
+ * Erase a person's data, keeping the row other records point at. Returns the
+ * object keys of their ID images so the caller can delete them after commit.
+ */
+export async function eraseUser(tx: Tx, userId: string): Promise<{ imageKeys: string[]; phone: string | null }> {
+  const { rows: before } = await tx.query<{ phone: string | null }>('SELECT phone FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const phone = before[0]?.phone ?? null;
+
+  const { rows: imgs } = await tx.query<{ image_key: string }>(
+    'DELETE FROM verifications WHERE user_id = $1 AND image_key IS NOT NULL RETURNING image_key',
+    [userId],
+  );
+  await tx.query('DELETE FROM verifications WHERE user_id = $1', [userId]);
+  if (phone) await tx.query('DELETE FROM otp_codes WHERE phone = $1', [phone]);
+  await tx.query(
+    `UPDATE worker_profiles SET bio = NULL, categories = '{}', updated_at = now() WHERE user_id = $1`,
+    [userId],
+  );
+  await tx.query(
+    `UPDATE poster_profiles SET business_name = NULL, updated_at = now() WHERE user_id = $1`,
+    [userId],
+  );
+  await tx.query(
+    `UPDATE users SET phone = NULL, name = NULL, area = NULL, verification_tier = 'phone',
+            deleted_at = now(), updated_at = now()
+     WHERE id = $1`,
+    [userId],
+  );
+  return { imageKeys: imgs.map((r) => r.image_key), phone };
+}
+
+/** True when the account exists and has not been deleted. */
+export async function isActiveUser(tx: Tx, userId: string): Promise<boolean> {
+  const { rows } = await tx.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [userId]);
+  return rows.length > 0;
 }

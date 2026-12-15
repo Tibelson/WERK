@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { ObjectStore, StoredObject } from './index.ts';
 
@@ -51,6 +51,12 @@ export class LocalEncryptedStore implements ObjectStore {
     const contentType = await readFile(`${file}.type`, 'utf8').catch(() => 'application/octet-stream');
     return { bytes, contentType };
   }
+
+  async delete(key: string): Promise<void> {
+    const file = this.path(key);
+    await rm(file, { force: true });
+    await rm(`${file}.type`, { force: true });
+  }
 }
 
 /** In-memory store for tests. */
@@ -61,5 +67,8 @@ export class MemoryStore implements ObjectStore {
   }
   async get(key: string): Promise<StoredObject | null> {
     return this.objects.get(key) ?? null;
+  }
+  async delete(key: string): Promise<void> {
+    this.objects.delete(key);
   }
 }
