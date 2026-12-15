@@ -157,4 +157,4 @@ Performance is pursued architecturally, where the measurable cost actually is:
 
 **Revisit this decision if** profiling on seed data shows application compute exceeding ~20% of request wall-clock time on a hot path; or scope changes to add a genuinely CPU-bound feature (on-device liveness or face matching, media transcoding, cryptography at volume). Note that the first two are listed out of scope in `research.md` §5, so such a change is a **scope decision first** and a language decision second. The remedy would then be Option C — one measured native module behind an interface — not a polyglot rewrite.
 
-**Related ADRs:** ADR-002 authentication (OTP + tokens), ADR-003 offline sync & idempotency, ADR-004 payment integration — all pending.
+**Related ADRs:** ADR-002 authentication (`adr-002-authentication.md`), ADR-003 offline sync & idempotency (`adr-003-offline-sync-and-idempotency.md`), ADR-004 payments, record-only (`adr-004-payments-record-only.md`).

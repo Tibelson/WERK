@@ -9,9 +9,9 @@ ADRs live in `docs/adr/`, numbered `adr-NNN-short-title.md`. `adr-001-backend-ar
 
 ## When an ADR is warranted
 Write one when the decision is **hard to reverse** or when a reader would otherwise ask "why is it like this?":
-- authentication and token lifetime (ADR-002, pending)
-- offline sync and idempotency (ADR-003, pending)
-- payment integration beyond records (ADR-004, pending)
+- authentication and token lifetime (`adr-002-authentication.md`)
+- offline sync and idempotency (`adr-003-offline-sync-and-idempotency.md`)
+- payment integration beyond records (`adr-004-payments-record-only.md`)
 - hosting/deployment, a schema-wide change, splitting a module out
 
 Don't write one for a library choice that's trivially swappable or anything already settled in `docs/research.md`.

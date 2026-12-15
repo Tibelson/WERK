@@ -219,6 +219,6 @@ This follows the article's guidance to optimise for the next real change rather 
 - Centralised structured logging with request IDs, error monitoring, and an audit log for admin and agent actions.
 - **Revisit this decision** if a capability develops very different scaling, availability or deployment needs.
 
-**Next ADRs:** ADR-002 authentication (OTP + tokens), ADR-003 offline sync & idempotency, ADR-004 payment integration (if moving beyond records).
+**Next ADRs:** ADR-002 authentication (`adr-002-authentication.md`), ADR-003 offline sync & idempotency (`adr-003-offline-sync-and-idempotency.md`), ADR-004 payments, record-only (`adr-004-payments-record-only.md`).
 
 **Accepted since:** ADR-005 backend implementation language — one language (Node + TypeScript), no Rust/C++ components. Applies this ADR's overhead-at-team-scale reasoning to the language choice.

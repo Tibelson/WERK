@@ -47,19 +47,19 @@ flowchart LR
 
 **Key point:** USSD, the mobile apps and the web all call the **same core services**. Only the presentation layer differs.
 
-## 3. Tech stack (recommended)
+## 3. Tech stack (final — fixed at milestone 5, see `milestones/README.md`)
 
 | Layer | Choice | Why |
 |---|---|---|
-| Backend | **Node.js + TypeScript (NestJS or Express)** | One language with the web; good aggregator SDKs. Single-language backend confirmed in `adr/adr-005-backend-implementation-language.md` |
+| Backend | **Node.js + TypeScript (Express 5)**, modular monolith | One language with the web; good aggregator SDKs. `adr/adr-001`, `adr/adr-005` |
 | DB | **PostgreSQL** (+ PostGIS optional for "near me") | Relational data, transactions for accepting applicants |
-| Cache/session | **Redis** | USSD session state, OTP codes, rate limiting |
-| Web | **Next.js (or React + Vite) as a PWA** | Poster dashboard + admin; service worker for caching |
-| Android | **Kotlin + Jetpack Compose** | See `android.md` |
-| iOS | **Swift + SwiftUI** | See `apple.md` |
-| USSD/SMS | Aggregator with a Ghana sandbox (e.g. Africa's Talking, Hubtel, Arkesel; confirm which gives student sandbox access) | Simulator for the demo, no short-code cost |
+| Cache/session | **None** | Dropped at milestone 5: USSD state is the aggregator's `text` path (§7), OTP codes and limits live in Postgres. `adr/adr-008` |
+| Web | **Next.js**, API called from its server, client generated from `openapi.yaml` | Poster dashboard + admin. PWA parts (manifest, service worker) not built yet. `adr/adr-006` |
+| Android | **Kotlin + Jetpack Compose** | See `android.md`, `adr/adr-007` |
+| iOS | **Swift + SwiftUI** | See `apple.md`, `adr/adr-007` |
+| USSD/SMS | **Africa's Talking**, shared USSD code | Ghana sandbox + simulator; GHS 0.053/SMS, GHS 900/month shared code (Dec 2026). `adr/adr-008` |
 | Push | FCM (Android), APNs (iOS) | Free |
-| Hosting | Render / Railway / Fly.io + managed Postgres | Free/cheap tiers are enough for a course demo |
+| Hosting | **Render (Frankfurt)**: API + web services, Render Postgres, 1 GB disk for ID images | ≈ GHS 241/month hosting for a pilot; free tier for the demo. `adr/adr-008` |
 
 ## 4. Data model (core tables)
 
