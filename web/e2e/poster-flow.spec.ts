@@ -145,7 +145,7 @@ test.describe('poster flow', () => {
     await expect(page.getByText(/frozen when you accepted/i)).toBeVisible();
 
     // "Done" and "paid" are deliberately two separate actions.
-    await expect(page.getByRole('button', { name: /confirm the work is done/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /confirm job done/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /i have paid the worker/i })).toBeVisible();
 
     // WERK never moves money, and the UI says so.

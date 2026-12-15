@@ -28,7 +28,7 @@ export default async function AgreementPage({
   params: Promise<{ agreement_id: string }>;
 }) {
   const { agreement_id } = await params;
-  const api = await authedApi();
+  const api = await authedApi({ from: `/agreements/${encodeURIComponent(agreement_id)}` });
   const { data, error, response } = await api.GET('/v1/agreements/{agreement_id}', {
     params: { path: { agreement_id } },
   });

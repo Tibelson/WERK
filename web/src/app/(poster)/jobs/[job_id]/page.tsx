@@ -6,6 +6,7 @@ import { Pay } from '@/components/Pay';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { ApplicantList } from './ApplicantList';
+import { DraftCleanup } from '@/components/DraftCleanup';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,7 @@ function formatWhen(iso: string): string {
 
 export default async function JobDetailPage({ params }: { params: Promise<{ job_id: string }> }) {
   const { job_id } = await params;
-  const api = await authedApi();
+  const api = await authedApi({ from: `/jobs/${encodeURIComponent(job_id)}` });
 
   // Both reads in parallel — the applicant list does not depend on the job.
   const [jobRes, applicantsRes] = await Promise.all([
@@ -136,6 +137,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ job_
           />
         )}
       </section>
+      {/* Clears the on-device draft this job was posted from, if any. */}
+      <DraftCleanup />
     </>
   );
 }

@@ -14,7 +14,7 @@ export default async function ReportsQueuePage({
   const raw = (await searchParams).status;
   // An unknown ?status= falls back to the default tab instead of a 400.
   const status = (['open', 'resolved'] as const).find((s) => s === raw) ?? 'open';
-  const api = await authedApi();
+  const api = await authedApi({ from: `/admin/reports?status=${status}` });
   const { data, error, response } = await api.GET('/v1/admin/reports', {
     params: { query: { status } },
   });

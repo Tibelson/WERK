@@ -7,6 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Next resolves `server-only` from its own bundle; tests run outside Next.
+      'server-only': 'next/dist/compiled/server-only/empty.js',
     },
   },
   test: {

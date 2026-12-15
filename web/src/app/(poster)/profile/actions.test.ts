@@ -1,10 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const PATCH = vi.fn();
-vi.mock('@/lib/api/server', () => ({ authedApi: async () => ({ PATCH }) }));
+const DELETE = vi.fn();
+const clearSession = vi.fn();
+vi.mock('@/lib/api/server', () => ({ authedApi: async () => ({ PATCH, DELETE }) }));
+vi.mock('@/lib/auth/session', () => ({ clearSession }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  redirect: (url: string) => {
+    throw Object.assign(new Error('NEXT_REDIRECT'), { url });
+  },
+}));
 
-const { updateProfile } = await import('./actions');
+const { updateProfile, deleteAccount } = await import('./actions');
 
 function form(fields: Record<string, string>) {
   const f = new FormData();
@@ -64,5 +72,49 @@ describe('updateProfile', () => {
       form({ name: 'New', area: 'Adum', was_name: 'Old', was_area: 'Adum' }),
     );
     expect(res.error).toBe('Some details need fixing.');
+  });
+});
+
+describe('deleteAccount', () => {
+  beforeEach(() => {
+    DELETE.mockReset();
+    clearSession.mockReset();
+  });
+
+  it('does nothing without the confirm field', async () => {
+    const res = await deleteAccount({}, form({}));
+    expect(res.error).toMatch(/confirm/i);
+    expect(DELETE).not.toHaveBeenCalled();
+  });
+
+  it('on 204 clears the session and goes to sign-in with a notice', async () => {
+    DELETE.mockResolvedValue({ response: { status: 204 } });
+    await expect(deleteAccount({}, form({ confirm: 'delete' }))).rejects.toMatchObject({
+      url: '/signin?deleted=1',
+    });
+    expect(DELETE).toHaveBeenCalledWith('/v1/me');
+    expect(clearSession).toHaveBeenCalled();
+  });
+
+  it('on 409 ACCOUNT_HAS_ACTIVE_WORK shows the server message and keeps the session', async () => {
+    DELETE.mockResolvedValue({
+      error: {
+        error: {
+          code: 'ACCOUNT_HAS_ACTIVE_WORK',
+          message: 'Finish or report your accepted jobs before deleting your account.',
+        },
+      },
+      response: { status: 409 },
+    });
+    const res = await deleteAccount({}, form({ confirm: 'delete' }));
+    expect(res.error).toBe('Finish or report your accepted jobs before deleting your account.');
+    expect(clearSession).not.toHaveBeenCalled();
+  });
+
+  it('any other failure says nothing was deleted', async () => {
+    DELETE.mockResolvedValue({ error: {}, response: { status: 500 } });
+    const res = await deleteAccount({}, form({ confirm: 'delete' }));
+    expect(res.error).toMatch(/Nothing was deleted/);
+    expect(clearSession).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
-import { api, asApiError, messageForError } from '@/lib/api/client';
+import { asApiError, messageForError } from '@/lib/api/client';
+import { publicApi } from '@/lib/api/server';
 import { setSession } from '@/lib/auth/session';
 import { normalizePhone } from '@/lib/phone';
 
@@ -40,6 +41,7 @@ export async function requestOtp(_prev: FormState, formData: FormData): Promise<
     return { error: 'Enter a Ghana phone number, e.g. 024 123 4567', field: 'phone' };
   }
 
+  const api = await publicApi();
   const { data, error, response } = await api.POST('/v1/auth/otp/request', { body: { phone } });
 
   if (error) {
@@ -84,6 +86,7 @@ export async function verifyOtp(_prev: FormState, formData: FormData): Promise<F
     return { error: 'Enter the 6-digit code', field: 'code' };
   }
 
+  const api = await publicApi();
   const { data, error, response } = await api.POST('/v1/auth/otp/verify', {
     // `role` is honoured on first sign-up and ignored afterwards, so an
     // existing worker signing in here keeps their role.

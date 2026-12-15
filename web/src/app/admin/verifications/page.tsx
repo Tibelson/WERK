@@ -14,7 +14,7 @@ export default async function VerificationQueuePage({
   const raw = (await searchParams).status;
   // An unknown ?status= falls back to the default tab instead of a 400.
   const status = (['pending', 'approved', 'rejected'] as const).find((s) => s === raw) ?? 'pending';
-  const api = await authedApi();
+  const api = await authedApi({ from: `/admin/verifications?status=${status}` });
   const { data, error, response } = await api.GET('/v1/admin/verifications', {
     params: { query: { status } },
   });

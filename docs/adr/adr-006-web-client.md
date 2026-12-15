@@ -139,7 +139,7 @@ Option B was the close second. It loses on first paint and on where the token li
 - **The Next server holds user tokens.** It is a backend-for-frontend and must be treated as part of the security boundary.
 - **Offline is harder than in an SPA.** Writes are server actions, so an offline draft needs separate client code (IndexedDB, replay on `online`) next to them.
 - **Framework churn.** Next 16 changed conventions (`web/AGENTS.md` warns about this), and TypeScript is pinned to 5.9 because `openapi-typescript` and `eslint-config-next` require it (`build-stages.md` Stage 0).
-- **No token refresh on the web.** The refresh token is stored in a cookie, but nothing calls `POST /v1/auth/token/refresh`. When the access cookie expires, the poster is sent back to sign-in.
+- **Token refresh (built 15 Dec 2026).** A 401 triggers one refresh per request: server actions refresh in place; a page render redirects through `/auth/refresh`, which sets the rotated cookies and returns. A refused refresh clears both cookies and goes to sign-in.
 
 ## 11. Constraints & follow-up
 
@@ -148,5 +148,5 @@ Option B was the close second. It loses on first paint and on where the token li
 - First-load JS is measured per route before each demo build. Over 200 KB fails the build stage, as in Stage 2.
 - Playwright runs on both the desktop and phone projects. A test that passes on one and fails on the other is a bug (Stage 4 found one).
 - ID photos: click-to-load only, plain `<img>`, never through `next/image`. **When the service worker is added, it must exclude signed-URL requests and every `/admin` route from its caches.**
-- **Not built yet:** the PWA parts in `architecture.md` §8.3 and `rules/web.md` — web manifest, service worker for the app shell, IndexedDB job drafts. Until they exist, the web needs a connection for every page.
+- **PWA (built 15 Dec 2026).** Manifest, a hand-written service worker that caches only the app shell and static assets (never API data, page HTML, `/files/*`, `/admin/*` or anything `no-store`/`private`), an offline page, and Post-a-job drafts in localStorage. Drafts are not auto-posted on reconnect; the form restores them. First-load JS 172–178 KB gzipped.
 - **Revisit** if the Next server becomes the slowest hop for posters, or if offline drafting on the web turns out to matter more than first paint. That would favour Option B. Also revisit if the backend has to be deployed anyway on a host that cannot also run a Node web server.

@@ -4,11 +4,10 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { asApiError, messageForError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
+import { cookies } from 'next/headers';
 import { parseCedisToPesewas } from '@/lib/money';
+import { POSTED_COOKIE, isDraftId } from '@/lib/jobDraft';
 import { CATEGORIES, PAY_UNITS, type Category, type PayUnit } from './fields';
-
-
-
 
 export type JobFormState = {
   error?: string;
@@ -102,6 +101,18 @@ export async function createJob(
       error: messageForError(apiError?.code, `Could not post the job (${response?.status}).`),
       values,
     };
+  }
+
+  // Tell the browser which on-device draft this post came from, so it can be
+  // cleared (DraftCleanup). Readable by script on purpose; it holds a random id.
+  const draftId = formData.get('draft_id');
+  if (isDraftId(draftId)) {
+    (await cookies()).set(POSTED_COOKIE, draftId, {
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 120,
+    });
   }
 
   revalidatePath('/jobs');

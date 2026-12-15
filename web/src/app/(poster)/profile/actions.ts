@@ -1,8 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { asApiError, messageForError, type Me, type Schemas } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
+import { clearSession } from '@/lib/auth/session';
 
 export type ProfileState = {
   error?: string;
@@ -51,4 +53,42 @@ export async function updateProfile(
 
   revalidatePath('/profile');
   return { ok: 'Saved.', me: data };
+}
+
+export type DeleteAccountState = { error?: string };
+
+/**
+ * Erase the account (`DELETE /v1/me`, Act 843 right to erasure).
+ *
+ * 204: the server has already revoked every token, so the cookies are cleared
+ * here and the poster lands on sign-in with a notice. 409
+ * `ACCOUNT_HAS_ACTIVE_WORK`: the server's sentence says what to finish first,
+ * so it is shown as-is (with our own copy as the fallback).
+ */
+export async function deleteAccount(
+  _prev: DeleteAccountState,
+  formData: FormData,
+): Promise<DeleteAccountState> {
+  if (formData.get('confirm') !== 'delete') {
+    return { error: 'Confirm that you want to delete your account.' };
+  }
+
+  const api = await authedApi();
+  const { error, response } = await api.DELETE('/v1/me');
+
+  if (response?.status === 204) {
+    await clearSession();
+    redirect('/signin?deleted=1');
+  }
+
+  const apiError = asApiError(error);
+  if (apiError?.code === 'ACCOUNT_HAS_ACTIVE_WORK') {
+    return { error: apiError.message || messageForError(apiError.code) };
+  }
+  return {
+    error: messageForError(
+      apiError?.code,
+      `Could not delete your account (${response?.status ?? 'no response'}). Nothing was deleted.`,
+    ),
+  };
 }

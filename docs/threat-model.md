@@ -34,7 +34,7 @@ Out of scope: telco networks, the hosting platform, real NIA checks (mocked), mo
 ```mermaid
 flowchart LR
   subgraph TB1["Trust boundary: user devices (untrusted)"]
-    AND["Android app<br/>Room cache + outbox<br/>tokens in SharedPreferences"]
+    AND["Android app<br/>Room cache + outbox<br/>tokens encrypted (Keystore)"]
     IOS["iOS app<br/>SwiftData cache + outbox<br/>tokens in Keychain"]
     BR["Browser<br/>httpOnly cookies"]
     FP["Feature phone"]
@@ -211,11 +211,11 @@ Rating = residual risk. **H** high · **M** medium · **L** low.
 | 1 | ~~Dev defaults work in production~~ **Fixed 15 Dec 2026** | Unset `NODE_ENV` is now production; `productionProblems` refuses default `USSD_CALLBACK_KEY`/`STORAGE_SECRET`, a short `JWT_SECRET` and the fake SMS provider | Done |
 | 2 | USSD callback trusts `phoneNumber` behind one shared secret in a query string | `channels/ussd/routes.ts` | AT IP allowlist; rotate the key; make sure proxy logs strip the query |
 | 3 | Admin = phone OTP only | `requireRole('admin')` after OTP sign-in | Second factor or allowlisted devices for admins; alert on new admin sign-in |
-| 4 | Idempotency keys not scoped | `findStored` ignores `user_id`/`op_type`; `sync_ops` PK is the key alone | Look up by `(key, user_id)` and reject mismatched `op_type` |
-| 5 | No API rate limiting beyond OTP-per-phone | Only `countRecentOtps`; Redis unused | Per-IP and per-user limits (Redis) on `/auth/*`, `/sync`, `/verifications`, posting and accepting |
+| 4 | ~~Idempotency keys not scoped~~ **Fixed 15 Dec 2026** | `runOnce` refuses another user's key or another operation (`409 IDEMPOTENCY_KEY_REUSED`); a rejection no longer keeps partial writes (savepoint) | Done |
+| 5 | ~~No API rate limiting beyond OTP-per-phone~~ **Fixed 15 Dec 2026** | Per user/IP limit on every route, sign-in codes per IP, a daily total of codes (toll fraud), security headers (`channels/http/protection.ts`). In-memory: one instance (ADR-008) | Shared store if the API is scaled out |
 | 6 | ~~OTP not delivered by SMS~~ **Fixed 15 Dec 2026**; the wrong-code attempt cap now also commits | `afterOtpRequested` sends the code after commit; `verifyOtp` returns failures so the count is stored | Still add per-IP and global daily SMS caps before launch (toll fraud) |
 | 7 | Tokens not revocable | Stateless JWTs, no `jti`, refresh not rotated | Store refresh tokens (hashed) with rotation and reuse detection; sign-out revokes |
-| 8 | Android tokens in SharedPreferences | `SessionStore.kt` TODO; build-stages Stage 5 | Keystore-backed storage (as architecture §13 promises) |
+| 8 | ~~Android tokens in SharedPreferences~~ **Fixed 15 Dec 2026** | AES-GCM with an AndroidKeyStore key; old plaintext migrated on first read (`TokenCipher.kt`) | Done |
 | 9 | Unsalted ID-number hash | `createHash('sha256')` | HMAC with a server-side pepper |
 | 10 | Invite code guessable without limit after one OTP | `inviteMatches` not counted as an attempt | Count wrong invites against `OTP_MAX_ATTEMPTS`; per-person invites |
 | 11 | SMS dedupe fails for NULL recipient; agent SMS can be abused for phishing | `notification_log` unique with nullable `recipient_id` | `NULLS NOT DISTINCT` or key on phone; cap SMS per number per day; drop free-text agent name |

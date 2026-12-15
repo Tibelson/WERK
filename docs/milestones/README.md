@@ -115,14 +115,17 @@ USSD is about 64% of the monthly cost and hosting about 17%.
 
 ## Open items before deployment
 
-Prioritised; none of these change the architecture above.
+All closed on 15 Dec 2026, each with tests that try to break it:
 
-Done on 15 Dec 2026: sign-in codes sent by SMS; the attempt limit holds; production refuses unsafe settings (tests in `sign-in-security.test.ts`).
+| Item | What was done |
+|---|---|
+| Sign-in codes not sent; attempt limit not holding; unsafe production defaults | Codes sent by SMS after commit; failed attempts commit; unset `NODE_ENV` means production and production refuses development secrets (`sign-in-security.test.ts`) |
+| Idempotency keys not scoped to their user | Another user's key, or another operation, gets `409 IDEMPOTENCY_KEY_REUSED`; rejections roll back partial writes |
+| Security headers, per-IP rate limits, daily SMS cap | `channels/http/protection.ts`; daily total of sign-in codes in the identity module |
+| Android tokens in plain storage | Encrypted with an AndroidKeyStore key, migrated on first read |
+| Delete Account | `DELETE /v1/me` (erase personal data, keep shared records as "Deleted user", tokens stop at once, refused while work is unfinished) on the API, Android, iOS and web |
+| Jobs that have already started | Hidden from workers on every channel (`from` defaults to now; apps filter locally); posters keep their history |
+| Web not a PWA | Manifest, service worker (app shell only), offline page, Post-a-job drafts |
+| Web sign-in never refreshed | Refresh on 401, single-flight, via server actions or `/auth/refresh` |
 
-1. Scope idempotency keys to the user who sent them.
-2. Security headers and a per-IP rate limit on the API, plus a daily SMS cap (toll fraud).
-3. Android tokens in Keystore-backed storage.
-4. Delete Account on both apps and the API.
-5. Hide jobs that have already started from the job lists (backend default `from=now`, and the apps' local lists).
-6. Make the web app a PWA, as `architecture.md` §8.3 says: manifest, service worker, offline drafts.
-7. Web sign-in should refresh its token instead of sending the poster back to sign-in.
+Still needing a real-world step rather than code: an Africa's Talking account (USSD simulator, real SMS), a Firebase project and paid Apple account (real push), and the deployment itself.

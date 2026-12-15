@@ -13,7 +13,7 @@ export const metadata = { title: 'Profile — WERK' };
  * the phone number is the sign-in identity and cannot be changed here.
  */
 export default async function ProfilePage() {
-  const api = await authedApi();
+  const api = await authedApi({ from: '/profile' });
   const { data: me, error, response } = await api.GET('/v1/me');
 
   if (error || !me) {
@@ -91,6 +91,19 @@ export default async function ProfilePage() {
           Edit details
         </h2>
         <ProfileForm name={me.name ?? ''} area={me.area ?? ''} />
+      </section>
+
+      <section aria-labelledby="delete-heading" className="mt-10 border-t border-charcoal pt-6">
+        <h2 id="delete-heading" className="eyebrow mb-2">
+          Delete account
+        </h2>
+        <p className="mb-3 max-w-prose text-sm text-muted">
+          Erases your phone number, name and ID. Finished agreements and ratings stay, shown as
+          &ldquo;Deleted user&rdquo;. You will see the details before anything is deleted.
+        </p>
+        <Link href="/profile/delete" className="btn-danger text-sm">
+          Delete account
+        </Link>
       </section>
     </>
   );

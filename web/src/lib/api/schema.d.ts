@@ -357,7 +357,26 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete my account
+         * @description The account holder's right to erasure (Data Protection Act 2012, Act 843).
+         *     Not reachable from offline sync: it needs a connection and a confirmation.
+         *
+         *     What happens, in one transaction:
+         *     - Personal data is erased: phone number, name, area, bio, skills, every
+         *       ID submission and its image, push tokens and sign-in codes. The phone
+         *       number is free to sign up again as a new account.
+         *     - The user's open jobs are cancelled and pending applications withdrawn.
+         *     - Finished agreements, payment records, reports and ratings are **kept**,
+         *       because the other party relies on them; they show "Deleted user"
+         *       instead of a name and never a phone number.
+         *     - Every token issued to the account stops working at once.
+         *
+         *     Refused with `409 ACCOUNT_HAS_ACTIVE_WORK` while the user has accepted
+         *     work that is not finished (both sides confirmed) or a report is open:
+         *     the other party would be left with no way to reach them.
+         */
+        delete: operations["deleteMe"];
         options?: never;
         head?: never;
         /**
@@ -707,7 +726,7 @@ export interface components {
          * @description Stable enum. Branch on this, never on `message`.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED" | "PHONE_TAKEN";
+        ErrorCode: "VALIDATION_FAILED" | "UNAUTHORIZED" | "NOT_ALLOWED" | "NOT_FOUND" | "OTP_INVALID" | "OTP_EXPIRED" | "RATE_LIMITED" | "JOB_FILLED" | "SLOTS_FULL" | "ALREADY_APPLIED" | "ALREADY_RATED" | "NOT_COMPLETED" | "REPORT_OPEN" | "IMAGE_TOO_LARGE" | "CONSENT_REQUIRED" | "PHONE_TAKEN" | "ACCOUNT_HAS_ACTIVE_WORK";
         Error: {
             error: {
                 code: components["schemas"]["ErrorCode"];
@@ -1255,7 +1274,11 @@ export interface operations {
             query?: {
                 category?: components["schemas"]["Category"];
                 area?: string;
-                /** @description Only jobs starting at or after this instant. */
+                /**
+                 * @description Only jobs starting at or after this instant. **Defaults to now**, so a
+                 *     worker browsing never sees a job that has already started. A poster's
+                 *     own list (`GET /v1/jobs` as a poster) is not filtered by default.
+                 */
                 from?: string;
                 min_pay_pesewas?: number;
                 /** @description Only jobs from verified posters. */
@@ -1773,6 +1796,34 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. Sign the device out and clear local data. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unfinished work or an open report. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateMe: {

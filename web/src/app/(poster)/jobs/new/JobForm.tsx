@@ -1,21 +1,102 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { createJob, type JobFormState } from './actions';
 import { CATEGORIES, PAY_UNITS, CATEGORY_LABELS, UNIT_LABELS } from './fields';
 import { FieldError, SubmitButton } from '@/components/ui/Form';
-
-
+import {
+  DRAFT_FIELDS,
+  newDraftId,
+  pickDraftValues,
+  readDraft,
+  writeDraft,
+  type JobDraft,
+} from '@/lib/jobDraft';
 
 const field = 'field mt-1 text-base';
+const SAVE_DELAY_MS = 400;
+
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Keeps the form in a draft on this device as the poster types, and puts it
+ * back when they return — offline, or after closing the tab. The draft is
+ * cleared once the post succeeds (see `DraftCleanup`).
+ */
+function useJobDraft(form: React.RefObject<HTMLFormElement | null>, restore: boolean) {
+  const [draftId, setDraftId] = useState('');
+  const [status, setStatus] = useState<'idle' | 'saved' | 'restored'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const existing = readDraft(storage());
+    // Hydration-safe: storage is only readable after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraftId(existing?.id ?? newDraftId());
+    const el = form.current;
+    if (!existing || !restore || !el) return;
+    for (const name of DRAFT_FIELDS) {
+      const input = el.elements.namedItem(name);
+      const value = existing.values[name];
+      if (input instanceof HTMLInputElement && input.type === 'checkbox') {
+        input.checked = value === 'on';
+      } else if (
+        (input instanceof HTMLInputElement ||
+          input instanceof HTMLSelectElement ||
+          input instanceof HTMLTextAreaElement) &&
+        value !== undefined
+      ) {
+        input.value = value;
+      }
+    }
+    setStatus('restored');
+  }, [form, restore]);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  const onChange = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const el = form.current;
+      if (!el || !draftId) return;
+      const draft: JobDraft = {
+        id: draftId,
+        savedAt: Date.now(),
+        values: pickDraftValues(new FormData(el)),
+      };
+      if (writeDraft(storage(), draft)) setStatus('saved');
+    }, SAVE_DELAY_MS);
+  };
+
+  return { draftId, status, onChange };
+}
 
 export function JobForm() {
   const [state, action, pending] = useActionState<JobFormState, FormData>(createJob, {});
   const err = (name: string) => state.fieldErrors?.[name];
   const val = (name: string) => state.values?.[name] ?? '';
+  const formRef = useRef<HTMLFormElement>(null);
+  // After a failed post the server echoes the values back; those win.
+  const draft = useJobDraft(formRef, !state.values);
 
   return (
-    <form action={action} className="max-w-xl space-y-6" noValidate>
+    <form
+      ref={formRef}
+      action={action}
+      onInput={draft.onChange}
+      onChange={draft.onChange}
+      className="max-w-xl space-y-6"
+      noValidate
+    >
+      <input type="hidden" name="draft_id" value={draft.draftId} />
       {state.error ? (
         <div role="alert" className="rounded-[14px] border border-danger/40 bg-surface px-4 py-3 text-sm text-danger">
           {state.error}
@@ -193,6 +274,13 @@ export function JobForm() {
       <SubmitButton pending={pending} pendingLabel="Posting…">
         Post this job
       </SubmitButton>
+      <p role="status" className="min-h-4 text-xs text-muted">
+        {draft.status === 'restored'
+          ? 'Your saved draft is back.'
+          : draft.status === 'saved'
+            ? 'Draft saved on this device.'
+            : ''}
+      </p>
       <p className="text-xs text-muted">
         WERK records the agreed pay. You pay the worker directly in cash or mobile money.
       </p>

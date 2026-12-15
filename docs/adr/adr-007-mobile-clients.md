@@ -120,8 +120,8 @@ Build **two native apps**. Android: Kotlin, Jetpack Compose, Material 3, Room, W
 - **Every feature is built and tested twice**, and the two apps drift. Gaps today, from `build-stages.md` and the code:
   - Android has no Alerts tab (`android.md` §3 lists one; the iOS app has it) and no job filters (`android.md` lists filter chips; iOS has a filter sheet).
   - iOS has no "No data? Use USSD" row, no `BGAppRefreshTask` or push-triggered refresh, and no background `URLSession` for the ID upload.
-  - Android has no SMS Retriever and no Baseline Profile. Its tokens are in app-private SharedPreferences, not Keystore-backed storage (`architecture.md` §13).
-  - Neither app has Delete Account.
+  - Android has no SMS Retriever and no Baseline Profile. Its tokens are encrypted with an AndroidKeyStore AES-GCM key (15 Dec 2026).
+  - Both apps have Delete Account (15 Dec 2026), as App Store guideline 5.1.1(v) and Act 843 require.
 - **Double testing:** two unit-test suites (40 JUnit, 62 Swift Testing), two emulator/simulator runs per demo, two offline tests.
 - **iOS sync is less reliable when the app is closed.** A queued op may wait until Efua next opens WERK. The app shows *Waiting to send* rather than hiding it.
 - **No real iOS push or TestFlight.** Without a paid Apple account there is no `aps-environment` entitlement, so the simulator returns no APNs token and nothing is registered. Free provisioning on a physical iPhone expires after a few days, so the demo device must be re-installed before the demo. Push is demonstrated on Android only.

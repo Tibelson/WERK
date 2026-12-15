@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
  * `fields=compact` keeps the payload to list-row fields only.
  */
 export default async function JobsPage() {
-  const api = await authedApi();
+  const api = await authedApi({ from: '/jobs' });
   const { data, error, response } = await api.GET('/v1/jobs', {
     params: { query: { fields: 'compact' } },
   });

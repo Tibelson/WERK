@@ -44,6 +44,8 @@ const ERROR_TEXT: Record<string, string> = {
   REPORT_OPEN: 'This is on hold while a reported problem is reviewed.',
   IMAGE_TOO_LARGE: 'That photo is too large. Try again.',
   CONSENT_REQUIRED: 'Please agree before continuing.',
+  PHONE_TAKEN: 'That phone number already has an account.',
+  ACCOUNT_HAS_ACTIVE_WORK: 'Finish or report your accepted jobs before deleting your account.',
 };
 
 export function messageForError(code: string | undefined, fallback?: string): string {
@@ -74,10 +76,18 @@ const telemetry: Middleware = {
   },
 };
 
-export function createApiClient(opts: { baseUrl?: string; accessToken?: string } = {}) {
+export function createApiClient(
+  opts: {
+    baseUrl?: string;
+    accessToken?: string;
+    /** Replaces global fetch; `authedApi` uses it to refresh on a 401. */
+    fetch?: (input: Request) => Promise<Response>;
+  } = {},
+) {
   const client = createClient<paths>({
     baseUrl: opts.baseUrl ?? API_BASE_URL,
     headers: opts.accessToken ? { Authorization: `Bearer ${opts.accessToken}` } : undefined,
+    fetch: opts.fetch,
   });
   client.use(telemetry);
   return client;
