@@ -30,6 +30,24 @@ struct JobsFilter: Equatable, Sendable {
         return items
     }
 
+    /// `queryItems` plus `from`, for a worker browsing: only jobs that have
+    /// not started yet (the server defaults to now too; sending it keeps the
+    /// server and the local list on the same instant).
+    func browseQueryItems(now: Date) -> [URLQueryItem] {
+        queryItems + [URLQueryItem(name: "from", value: WireFormat.timestamp(now))]
+    }
+
+    /// A job a worker can still take: it starts at or after `now`.
+    static func isUpcoming(startsAt: Date, now: Date) -> Bool {
+        startsAt >= now
+    }
+
+    /// The Jobs list: open jobs that haven't started (the `@Query` already
+    /// keeps only open ones), matching this filter.
+    func browsable(_ jobs: [Job], now: Date) -> [Job] {
+        jobs.filter { Self.isUpcoming(startsAt: $0.startsAt, now: now) && matches($0) }
+    }
+
     func matches(category jobCategory: String, area jobArea: String, payPesewas: Int) -> Bool {
         if let category, category.rawValue != jobCategory { return false }
         if !trimmedArea.isEmpty, !jobArea.localizedCaseInsensitiveContains(trimmedArea) { return false }

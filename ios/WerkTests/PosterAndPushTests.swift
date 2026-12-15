@@ -205,3 +205,89 @@ struct AppModelProfileTests {
         #expect(poster.isPoster)
     }
 }
+
+/// Records what the app writes to the Keychain.
+final class PersistedSessions: @unchecked Sendable {
+    // Tests only, one task at a time.
+    var writes: [Session?] = []
+}
+
+/// `DELETE /v1/me` from Profile → Delete Account.
+@MainActor
+struct DeleteAccountTests {
+    let server = TestServer()
+    let persisted = PersistedSessions()
+    let tokens = MemoryTokenStore("abc123")
+    let app: AppModel
+
+    init() throws {
+        let server = self.server
+        let persisted = self.persisted
+        app = AppModel(container: try WerkSchema.container(inMemory: true), baseURL: URL(string: "http://werk.test")!,
+                       initialSession: Session(accessToken: "a", refreshToken: "r", userId: "u1",
+                                               phone: "+233241234567", role: "worker"),
+                       persist: { persisted.writes.append($0) }, transport: { try await server.handle($0) },
+                       push: PushRegistrar(provider: FakeTokenProvider(token: "abc123"), memory: tokens))
+    }
+
+    /// A profile, a job and an unsent action, as a signed-in phone would have.
+    func seed() async throws {
+        await server.on("GET /v1/me", 200, Fixtures.me)
+        try await app.refreshProfile()
+        let context = app.container.mainContext
+        context.insert(Job(id: "j1", title: "Waiter", category: "hospitality", payPesewas: 8000,
+                           payUnitRaw: "shift", area: "Adum", startsAt: .now))
+        context.insert(OutboxOp(type: "APPLY", payload: Data("{}".utf8), entityId: "j1"))
+        try context.save()
+    }
+
+    func count<T: PersistentModel>(_ type: T.Type) throws -> Int {
+        try ModelContext(app.container).fetchCount(FetchDescriptor<T>())
+    }
+
+    @Test func `204 wipes the phone and ends the session`() async throws {
+        try await seed()
+        await server.on("DELETE /v1/me", 204)
+        try await app.deleteAccount()
+
+        let request = try #require(await server.requests("DELETE /v1/me").first)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer a")
+        #expect(app.session == nil)
+        #expect(persisted.writes.last == .some(nil)) // Keychain cleared
+        #expect(try count(UserProfile.self) == 0)
+        #expect(try count(Job.self) == 0)
+        #expect(try count(OutboxOp.self) == 0)
+        #expect(tokens.token == nil)
+        #expect(app.lastSyncedAt == nil)
+    }
+
+    @Test func `409 shows the server's reason and keeps everything`() async throws {
+        try await seed()
+        let message = "Finish or report your accepted jobs before deleting your account."
+        await server.on("DELETE /v1/me", 409, #"{"error":{"code":"ACCOUNT_HAS_ACTIVE_WORK","message":"\#(message)"}}"#)
+
+        let error = await #expect(throws: APIError.self) { try await app.deleteAccount() }
+        #expect(error == .server(status: 409, code: "ACCOUNT_HAS_ACTIVE_WORK", message: message))
+        #expect(AppModel.deleteAccountFailure(try #require(error)) == message)
+        #expect(app.session?.userId == "u1")
+        #expect(persisted.writes.isEmpty)
+        #expect(try count(UserProfile.self) == 1)
+        #expect(try count(Job.self) == 1)
+        #expect(try count(OutboxOp.self) == 1)
+        #expect(tokens.token == "abc123")
+    }
+
+    @Test func `offline says a connection is needed and keeps everything`() async throws {
+        try await seed()
+        await server.onOffline("DELETE /v1/me")
+
+        let error = await #expect(throws: APIError.self) { try await app.deleteAccount() }
+        #expect(error == .offline)
+        #expect(AppModel.deleteAccountFailure(try #require(error)).contains("needs a connection"))
+        #expect(app.session != nil)
+        #expect(persisted.writes.isEmpty)
+        #expect(try count(OutboxOp.self) == 1)
+        #expect(try count(UserProfile.self) == 1)
+        #expect(tokens.token == "abc123")
+    }
+}

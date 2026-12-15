@@ -236,3 +236,58 @@ struct VerificationModelTests {
         #expect(m.error == "The photo is too large. Try another one.")
     }
 }
+
+/// The Jobs list hides jobs that have already started (the top of the list
+/// used to be weeks-old open jobs).
+@MainActor
+struct UpcomingJobsTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func job(_ id: String, startsIn seconds: TimeInterval, category: String = "hospitality") -> Job {
+        Job(id: id, title: "Waiter", category: category, payPesewas: 8000, payUnitRaw: "shift",
+            area: "Adum", startsAt: now.addingTimeInterval(seconds))
+    }
+
+    @Test(arguments: [(-86_400.0 * 21, false), (-1.0, false), (0.0, true), (60.0, true)])
+    func `only jobs starting at or after now are upcoming`(offset: TimeInterval, expected: Bool) {
+        #expect(JobsFilter.isUpcoming(startsAt: now.addingTimeInterval(offset), now: now) == expected)
+    }
+
+    @Test func `the list drops started jobs and still applies the filter`() throws {
+        let container = try WerkSchema.container(inMemory: true)
+        let jobs = [job("old", startsIn: -86_400 * 21), job("started", startsIn: -60),
+                    job("soon", startsIn: 3_600), job("retail", startsIn: 3_600, category: "retail")]
+        jobs.forEach(container.mainContext.insert)
+        #expect(JobsFilter().browsable(jobs, now: now).map(\.id) == ["soon", "retail"])
+        #expect(JobsFilter(category: .hospitality).browsable(jobs, now: now).map(\.id) == ["soon"])
+    }
+
+    @Test func `now is re-read, so a job leaves the list once it starts`() throws {
+        let container = try WerkSchema.container(inMemory: true)
+        let soon = job("soon", startsIn: 600)
+        container.mainContext.insert(soon)
+        #expect(JobsFilter().browsable([soon], now: now).count == 1)
+        #expect(JobsFilter().browsable([soon], now: now.addingTimeInterval(601)).isEmpty)
+    }
+
+    @Test func `browsing asks the server for jobs from now`() {
+        let items = JobsFilter(category: .retail).browseQueryItems(now: now)
+        let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        #expect(query == ["category": "retail", "from": WireFormat.timestamp(now)])
+        #expect(WireFormat.parseDate(query["from"] ?? "") == now)
+    }
+
+    @Test func `a worker's filtered fetch sends from on GET v1 jobs`() async throws {
+        let server = TestServer()
+        let app = AppModel(container: try WerkSchema.container(inMemory: true), baseURL: URL(string: "http://werk.test")!,
+                           initialSession: Session(accessToken: "a", refreshToken: "r", userId: "u1",
+                                                   phone: "+233241234567", role: "worker"),
+                           persist: { _ in }, transport: { try await server.handle($0) })
+        await server.on("GET /v1/jobs", 200, #"{"items":[],"next_cursor":null}"#)
+        try await app.fetchJobs(matching: JobsFilter(area: "Adum"), now: now)
+        let request = try #require(await server.requests("GET /v1/jobs").first)
+        let items = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.first { $0.name == "from" }?.value == WireFormat.timestamp(now))
+        #expect(items.first { $0.name == "area" }?.value == "Adum")
+    }
+}

@@ -5,13 +5,18 @@ struct JobsView: View {
     @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<Job> { $0.status == "open" }, sort: \Job.startsAt)
     private var jobs: [Job]
+    @Environment(\.scenePhase) private var scenePhase
+    /// Jobs starting before this are hidden. Moved forward on appear, on
+    /// refresh, on returning to the app and after each sync, so a job drops
+    /// off the list once it has started rather than when the view was built.
+    @State private var now = Date.now
     @State private var search = ""
     @State private var filter = JobsFilter()
     @State private var showingFilter = false
 
     private var visible: [Job] {
         let term = search.trimmingCharacters(in: .whitespaces)
-        let filtered = jobs.filter(filter.matches)
+        let filtered = filter.browsable(jobs, now: now)
         guard !term.isEmpty else { return filtered }
         return filtered.filter {
             $0.title.localizedCaseInsensitiveContains(term)
@@ -45,9 +50,14 @@ struct JobsView: View {
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $search, prompt: "Search jobs")
             .refreshable {
+                now = .now
                 await app.sync()
-                if filter.isActive { try? await app.fetchJobs(matching: filter) }
+                if filter.isActive { try? await app.fetchJobs(matching: filter, now: now) }
+                now = .now
             }
+            .onAppear { now = .now }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { now = .now } }
+            .onChange(of: app.lastSyncedAt) { now = .now }
             .navigationDestination(for: String.self) { JobDetailView(jobId: $0) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -64,7 +74,11 @@ struct JobsView: View {
             .sheet(isPresented: $showingFilter) { FilterSheet(filter: $filter) }
             .onChange(of: filter) { _, new in
                 // Ask the server too, in case sync hasn't brought every match yet.
-                if new.isActive { Task { try? await app.fetchJobs(matching: new) } }
+                if new.isActive {
+                    let at = Date.now
+                    now = at
+                    Task { try? await app.fetchJobs(matching: new, now: at) }
+                }
             }
         }
     }
@@ -101,7 +115,7 @@ struct JobsView: View {
                     Button("Try again") { Task { await app.sync() } }
                 }
             } else {
-                ContentUnavailableView("No open jobs", systemImage: "briefcase",
+                ContentUnavailableView("No upcoming jobs", systemImage: "briefcase",
                                        description: Text("Pull down to check for new ones."))
             }
         }

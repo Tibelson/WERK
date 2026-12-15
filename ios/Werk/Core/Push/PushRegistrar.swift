@@ -47,6 +47,12 @@ struct PushRegistrar: Sendable {
         memory.save(nil)
     }
 
+    /// The account was deleted and the server already dropped its tokens:
+    /// only the local memory needs clearing.
+    func forget() {
+        memory.save(nil)
+    }
+
     /// `Data` → lowercase hex, the form APNs tokens are sent in.
     static func hex(_ token: Data) -> String {
         token.map { byte in

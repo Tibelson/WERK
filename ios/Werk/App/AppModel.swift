@@ -140,6 +140,33 @@ final class AppModel {
         await endSession(wipe: true)
     }
 
+    /// `DELETE /v1/me` (App Store 5.1.1(v), Act 843). Online only: throws
+    /// `APIError.offline` without a connection. On 204 every local trace goes:
+    /// SwiftData (outbox included), the Keychain session and the remembered
+    /// push token. On any error (409 `ACCOUNT_HAS_ACTIVE_WORK` included)
+    /// nothing local changes.
+    func deleteAccount() async throws {
+        guard session != nil else { throw APIError.unauthorized }
+        guard isConnected else { throw APIError.offline }
+        try await api.deleteMe()
+        push.forget()
+        await endSession(wipe: true)
+    }
+
+    /// What to tell the user when `deleteAccount()` fails.
+    static func deleteAccountFailure(_ error: any Error) -> String {
+        switch error as? APIError {
+        case .offline?:
+            return "You're offline. Deleting your account needs a connection. Nothing was deleted."
+        case .server(_, "ACCOUNT_HAS_ACTIVE_WORK", let message)?:
+            return message ?? "Finish or report your accepted jobs before deleting your account."
+        case .unauthorized?:
+            return "Sign in again, then delete your account."
+        default:
+            return "Couldn't delete your account. Nothing was deleted. Try again."
+        }
+    }
+
     // MARK: Profile (online; the result is stored in SwiftData)
 
     var profile: UserProfile? {
@@ -195,9 +222,9 @@ final class AppModel {
     }
 
     /// Open jobs matching a filter, merged into the local list.
-    func fetchJobs(matching filter: JobsFilter) async throws {
+    func fetchJobs(matching filter: JobsFilter, now: Date = .now) async throws {
         let api = self.api
-        let query = filter.queryItems
+        let query = filter.browseQueryItems(now: now)
         let jobs = try await APIClient.allPages(maxPages: 3) { try await api.listJobs(query: query, cursor: $0) }
         try await engine.store(jobs: jobs)
     }

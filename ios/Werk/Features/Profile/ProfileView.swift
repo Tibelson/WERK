@@ -9,6 +9,10 @@ struct ProfileView: View {
     @State private var editing = false
     @State private var verifying = false
     @State private var loadError: String?
+    @State private var confirmingDelete = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
+    @State private var deleteFailed = 0
 
     private var profile: UserProfile? {
         profiles.first { $0.id == app.session?.userId }
@@ -27,6 +31,7 @@ struct ProfileView: View {
                 }
                 #endif
                 signOut
+                deleteAccount
             }
             .werkBackground()
             .navigationTitle("Profile")
@@ -169,6 +174,62 @@ struct ProfileView: View {
             } else {
                 Text("\(outbox.count) action(s) haven't been sent yet. Signing out deletes them.")
             }
+        }
+    }
+}
+
+extension ProfileView {
+    /// App Store 5.1.1(v): the account can be deleted in the app. What goes
+    /// and what stays follows `DELETE /v1/me` in openapi.yaml.
+    fileprivate var deleteAccount: some View {
+        Section {
+            Button(role: .destructive) {
+                deleteError = nil
+                confirmingDelete = true
+            } label: {
+                HStack {
+                    Text("Delete Account")
+                    Spacer()
+                    if isDeleting { ProgressView() }
+                }
+            }
+            .disabled(isDeleting || !app.isConnected)
+            if let deleteError {
+                Label(deleteError, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.werkDanger)
+            }
+        } footer: {
+            Text(app.isConnected
+                 ? "Permanently erases your account. You'll be asked to confirm."
+                 : "You're offline. Deleting your account needs a connection.")
+        }
+        .sensoryFeedback(.error, trigger: deleteFailed)
+        // On the Section, like Sign Out: see the note there.
+        .confirmationDialog("Delete your WERK account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete Account", role: .destructive) { Task { await performDelete() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("""
+                Erased: your phone number, name, area, bio, skills, ID photos and details, and this phone's \
+                notifications. Your open jobs are cancelled and pending applications withdrawn.
+
+                Kept: finished jobs, payment records, reports and ratings, because the other person relies on \
+                them. They show "Deleted user", never your number.
+
+                This can't be undone. You can sign up again later with the same number as a new account.
+                """)
+        }
+    }
+
+    private func performDelete() async {
+        isDeleting = true
+        defer { isDeleting = false }
+        do {
+            // On success the session ends and the app returns to sign-in.
+            try await app.deleteAccount()
+        } catch {
+            deleteError = AppModel.deleteAccountFailure(error)
+            deleteFailed += 1
         }
     }
 }

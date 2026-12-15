@@ -78,6 +78,12 @@ struct APIClient: Sendable {
         try await send("PATCH", "/v1/me", body: try WireFormat.encoder().encode(update))
     }
 
+    /// `DELETE /v1/me`: erase the account (Act 843). 204 on success; 409
+    /// `ACCOUNT_HAS_ACTIVE_WORK` while accepted work is unfinished.
+    func deleteMe() async throws {
+        let _: EmptyDTO = try await send("DELETE", "/v1/me")
+    }
+
     func registerDevice(token: String) async throws {
         let _: EmptyDTO = try await send("PUT", "/v1/me/devices", body: json(["platform": "ios", "token": token]))
     }
