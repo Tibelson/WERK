@@ -25,6 +25,9 @@ info:
       job) to stay inside the 5 KB/20-job budget (`docs/android.md` §2).
     - **Errors are typed.** `error.code` is a stable enum clients branch on;
       `error.message` is human-readable and may change.
+    - **Rate limits.** Every endpoint is limited per client IP; sign-in code
+      requests are limited per phone, per IP and by a daily total. Over a limit
+      the API answers `429 RATE_LIMITED` with a `Retry-After` header (seconds).
 
     WERK does not move money. It records agreed pay plus "marked paid" and
     "received" confirmations only (`docs/research.md` §8).
@@ -204,7 +207,10 @@ paths:
           schema: { type: string, examples: [Adum] }
         - name: from
           in: query
-          description: Only jobs starting at or after this instant.
+          description: |
+            Only jobs starting at or after this instant. **Defaults to now**, so a
+            worker browsing never sees a job that has already started. A poster's
+            own list (`GET /v1/jobs` as a poster) is not filtered by default.
           schema: { type: string, format: date-time }
         - name: min_pay_pesewas
           in: query
@@ -687,6 +693,41 @@ paths:
               schema: { $ref: '#/components/schemas/Me' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      summary: Delete my account
+      description: |
+        The account holder's right to erasure (Data Protection Act 2012, Act 843).
+        Not reachable from offline sync: it needs a connection and a confirmation.
+
+        What happens, in one transaction:
+        - Personal data is erased: phone number, name, area, bio, skills, every
+          ID submission and its image, push tokens and sign-in codes. The phone
+          number is free to sign up again as a new account.
+        - The user's open jobs are cancelled and pending applications withdrawn.
+        - Finished agreements, payment records, reports and ratings are **kept**,
+          because the other party relies on them; they show "Deleted user"
+          instead of a name and never a phone number.
+        - Every token issued to the account stops working at once.
+
+        Refused with `409 ACCOUNT_HAS_ACTIVE_WORK` while the user has accepted
+        work that is not finished (both sides confirmed) or a report is open:
+        the other party would be left with no way to reach them.
+      responses:
+        '204': { description: Deleted. Sign the device out and clear local data. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: Unfinished work or an open report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                busy:
+                  value:
+                    error:
+                      code: ACCOUNT_HAS_ACTIVE_WORK
+                      message: Finish or report your accepted jobs before deleting your account.
 
   /v1/me/devices:
     put:
@@ -1327,6 +1368,7 @@ components:
         - IMAGE_TOO_LARGE
         - CONSENT_REQUIRED
         - PHONE_TAKEN
+        - ACCOUNT_HAS_ACTIVE_WORK
 
     Error:
       type: object
