@@ -33,6 +33,30 @@ export async function findJob(tx: Tx, jobId: string): Promise<Job | null> {
   return rows[0] ?? null;
 }
 
+/** Due notification candidates. Only jobs-owned tables are read here. */
+export async function listReminderCandidates(
+  tx: Tx,
+  now: Date,
+  after: PagePosition | null,
+  limit: number,
+): Promise<Paged<Agreement>[]> {
+  const vals: unknown[] = [now];
+  const position = afterPage('starts_at', 'asc', after, vals, 'a');
+  vals.push(limit);
+  const { rows } = await tx.query<Paged<Agreement>>(
+    `SELECT a.*, ${pageT('starts_at', 'a')} FROM agreements a
+     JOIN jobs j ON j.id = a.job_id
+     WHERE j.status <> 'cancelled' AND ${position} AND (
+       (a.starts_at > $1 AND a.starts_at <= $1::timestamptz + interval '2 hours')
+       OR (a.duration_minutes IS NOT NULL
+         AND a.starts_at + a.duration_minutes * interval '1 minute' + interval '48 hours' <= $1
+         AND a.starts_at + a.duration_minutes * interval '1 minute' + interval '7 days' > $1)
+     ) ORDER BY a.starts_at, a.id LIMIT $${vals.length}`,
+    vals,
+  );
+  return rows;
+}
+
 /**
  * Lock the job row for update.
  *

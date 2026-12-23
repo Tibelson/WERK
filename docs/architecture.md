@@ -87,6 +87,8 @@ reports          id (client UUID), agreement_id, reporter_id, type[no_show|not_p
 ratings          agreement_id, rater_id, ratee_id, stars, comment
 sync_ops         idempotency_key (PK), user_id, op_type, result, created_at
 device_tokens    token (PK), user_id, platform[android|ios]   -- push; owned by notifications
+scheduled_notifications  agreement_id, recipient_id, kind (unique together), due_at, expires_at,
+                         status, attempts, next_attempt_at, lease_token, lease_until, failure_reason
 ```
 
 Store money as **integer pesewas** to avoid floating-point errors.
@@ -112,6 +114,9 @@ Agreement completion:
 Accepting an applicant must run in a **DB transaction** with a slot check so the poster never accepts more workers than the job's slots.
 
 ## 6. API (REST, versioned)
+
+Scheduled reminders run internally after database migration. They use the existing
+agreement, completion and report state and require no new client endpoint.
 
 ```
 POST /v1/auth/otp/request           {phone}
@@ -279,6 +284,22 @@ Store only a **hash** of the ID number plus the encrypted image. Delete images a
 
 ## 12. Notifications strategy
 
+The current scheduler sends SMS only. Set `SCHEDULER_ENABLED=true` on a running
+backend to scan at startup and every `SCHEDULER_INTERVAL_MS` (default 60000).
+Accepted workers are eligible from two hours before the agreed start until
+the start. From 48 hours to seven days after the agreed end, each party that
+has not confirmed is eligible once. Missing duration disables this second step.
+Cancelled jobs, open reports and deleted recipients suppress delivery.
+
+Migration 0006 adds a durable queue with one row per agreement, recipient and
+message type. Each pass claims up to 100 rows, with one-minute leases, a state
+recheck and up to five attempts (waits of 1, 2, 4 and 8 minutes). A crash after
+provider acceptance but before recording success can still duplicate an SMS.
+No message body or phone number is stored in the queue. The scheduler never
+confirms work or changes payments.
+
+Target channel strategy for future push delivery
+
 | Event | App user | USSD/feature phone user |
 |---|---|---|
 | Application accepted | Push + in-app | SMS |
@@ -286,7 +307,8 @@ Store only a **hash** of the ID number plus the encrypted image. Delete images a
 | Completion prompt | Push | SMS ("Dial *XXX# option 3") |
 | Report update | Push | SMS |
 
-Users with both channels get **push first, then SMS if the push isn't opened within 15 min** for critical events only. This keeps SMS costs down.
+The planned policy for critical events is push first, then SMS if the push
+isn't opened within 15 minutes. This fallback is not implemented.
 
 ## 13. Security & privacy
 

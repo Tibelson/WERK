@@ -219,8 +219,20 @@ Contract first (`ace19f6`), then the backend:
 - Scaling note: a sparse filter may scan the user's whole agreement history;
   memory is bounded, but a dedicated read model may be needed at larger scale.
 
-### Still open in Stage 3
-- Job reminders (2 h before start) and completion prompts by SMS need a scheduler; not built.
+### Stage 3 scheduled SMS reminders — implemented and tested locally
+- Integrated on top of main `8da7957`. Migration 0006 follows account deletion.
+  Worker reminder 2 h before start, then prompts to unconfirmed parties 48 h
+  after the scheduled end. See architecture §12 for delivery windows and retries.
+- Ten scheduler tests cover timing, suppression, retries, concurrency and
+  recovery. The five simulator scenarios were also exercised with fake SMS.
+- Opt in with `SCHEDULER_ENABLED=true`. Local preview uses fake SMS. Real SMS
+  delivery and deployment on an always-running backend remain unverified.
+- To rehearse, use a dedicated empty local PostgreSQL database named
+  `werk_reminder_preview`. In `backend/` set `DATABASE_URL` to that database
+  on 127.0.0.1, `NODE_ENV=test` and a test `JWT_SECRET` of 16+ characters.
+  Run `node --import tsx src/test/preview-reminders.ts neither`. Other options
+  are `worker`, `poster`, `both`, and `dispute`. This runs the scheduler with
+  simulated times and fake SMS. Schema migrations persist, sample data rolls back.
 
 ### Seed data (`infra/seed/seed.ts`)
 Every business row goes through the module use cases. Idempotent: it stops if its admin already exists

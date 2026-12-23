@@ -29,6 +29,8 @@ const schema = z.object({
   // 'silent' is a real pino level and is what tests use.
   LOG_LEVEL: z.enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   SMS_PROVIDER: z.enum(['fake', 'africastalking']).default('fake'),
+  SCHEDULER_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1000).max(3600000).default(60_000),
   // Africa's Talking. Username 'sandbox' targets their simulator.
   AT_USERNAME: z.string().default('sandbox'),
   AT_API_KEY: z.string().optional(),

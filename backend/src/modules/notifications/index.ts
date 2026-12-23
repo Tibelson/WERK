@@ -4,6 +4,7 @@ import { logger, maskPhone } from '../../platform/log.ts';
 import type { Providers, PushTarget } from '../../platform/providers/index.ts';
 import { config } from '../../platform/config.ts';
 import * as identity from '../identity/index.ts';
+export { runScheduledNotifications } from './scheduled.ts';
 
 /**
  * Public API of the NOTIFICATIONS module (ratings, notification_log).
