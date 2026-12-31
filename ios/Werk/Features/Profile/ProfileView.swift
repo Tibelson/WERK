@@ -3,16 +3,10 @@ import SwiftUI
 
 struct ProfileView: View {
     @Environment(AppModel.self) private var app
-    @Query private var outbox: [OutboxOp]
     @Query private var profiles: [UserProfile]
-    @State private var confirmingSignOut = false
     @State private var editing = false
     @State private var verifying = false
     @State private var loadError: String?
-    @State private var confirmingDelete = false
-    @State private var isDeleting = false
-    @State private var deleteError: String?
-    @State private var deleteFailed = 0
 
     private var profile: UserProfile? {
         profiles.first { $0.id == app.session?.userId }
@@ -20,20 +14,30 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                header
-                about
-                verification
-                syncSection
+            WerkPage {
+                ProfileHeaderCard(name: profile?.name, phone: app.session?.phone, tier: profile?.tier ?? .phone)
+                if let loadError {
+                    StatusLabel(text: loadError, systemImage: "wifi.exclamationmark")
+                }
+                if let profile {
+                    ProfileStats(jobsCompleted: profile.jobsCompleted, rating: profile.ratingAvg)
+                    AboutCard(profile: profile, isPoster: app.isPoster)
+                }
+                VerificationCard(tier: profile?.tier ?? .phone, isPoster: app.isPoster) { verifying = true }
+                SyncCard()
                 #if DEBUG
-                Section("Development") {
-                    LabeledContent("Server", value: app.api.baseURL.absoluteString)
+                TintedCard(title: "Development", icon: "hammer.fill") {
+                    DetailRow("Server", app.api.baseURL.absoluteString)
                 }
                 #endif
-                signOut
-                deleteAccount
+                VStack(spacing: WerkMetrics.gap) {
+                    SignOutButton()
+                    DeleteAccountButton()
+                }
+                .padding(.top, WerkMetrics.section - WerkMetrics.gap)
             }
-            .werkBackground()
+            .werkRefreshable { await reload() }
+            .werkTabBarSpace()
             .navigationTitle("Profile")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -42,13 +46,13 @@ struct ProfileView: View {
                         .disabled(profile == nil)
                 }
             }
-            .refreshable { await reload() }
             .task { if profile == nil { await reload() } }
             .sheet(isPresented: $editing) {
                 if let profile { ProfileEditView(profile: profile, isWorker: !app.isPoster) }
             }
+            // On the page, not on the card that opens it: sending the ID changes
+            // the tier, which replaces that card while the sheet is still open.
             .sheet(isPresented: $verifying) { VerificationView() }
-
         }
     }
 
@@ -60,179 +64,273 @@ struct ProfileView: View {
             loadError = profile == nil ? "Can't load your profile. Check your connection." : nil
         }
     }
+}
 
-    @ViewBuilder private var header: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(profile?.name ?? "Add your name")
-                    .font(.title2.weight(.heavy).width(.expanded))
-                    .foregroundStyle(profile?.name == nil ? .secondary : .primary)
-                if let session = app.session {
-                    Text(PhoneMask.mask(session.phone)).foregroundStyle(.secondary)
-                        .accessibilityLabel("Phone number ending \(session.phone.suffix(3))")
+// MARK: Who you are
+
+private struct ProfileHeaderCard: View {
+    let name: String?
+    let phone: String?
+    let tier: VerificationTier
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                                                  : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        layout {
+            Avatar(name: name, size: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name ?? "Add your name")
+                    .font(.title3.bold())
+                    .foregroundStyle(name == nil ? Color.werkMuted : Color.werkInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let phone {
+                    Text(PhoneMask.mask(phone))
+                        .font(.subheadline)
+                        .foregroundStyle(Color.werkMuted)
+                        .accessibilityLabel("Phone number ending \(phone.suffix(3))")
                 }
-                TierBadge(tier: profile?.tier ?? .phone)
-            }
-            .padding(.vertical, 4)
-            .accessibilityElement(children: .combine)
-            if let loadError {
-                Label(loadError, systemImage: "wifi.exclamationmark").foregroundStyle(.secondary)
+                TierBadge(tier: tier).padding(.top, 6)
             }
         }
+        .werkCard()
+        .accessibilityElement(children: .combine)
     }
+}
 
-    @ViewBuilder private var about: some View {
-        if let profile {
-            Section("About") {
-                LabeledContent("Using WERK to", value: app.isPoster ? "Get help" : "Find work")
-                LabeledContent("Area", value: profile.area ?? "Not set")
-                if !app.isPoster {
-                    LabeledContent("Kinds of work",
-                                   value: profile.categories.isEmpty ? "Not set"
-                                       : profile.categories.map(\.capitalized).joined(separator: ", "))
-                    if let bio = profile.bio, !bio.isEmpty {
-                        Text(bio).foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("Jobs completed", value: "\(profile.jobsCompleted)")
-                LabeledContent("Rating") {
-                    if let rating = profile.ratingAvg { StarsText(value: rating) } else { Text("No ratings yet") }
+private struct ProfileStats: View {
+    let jobsCompleted: Int
+    let rating: Double?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: WerkMetrics.gap))
+                                                  : AnyLayout(HStackLayout(spacing: WerkMetrics.gap))
+        layout {
+            StatTile(label: "Jobs completed") { Text("\(jobsCompleted)").monospacedDigit() }
+            StatTile(label: "Rating") {
+                if let rating {
+                    StarsText(value: rating)
+                } else {
+                    Text("New").accessibilityLabel("No ratings yet")
                 }
             }
         }
+        // Tiles in a row share the tallest one's height.
+        .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    @ViewBuilder private var verification: some View {
-        Section {
-            switch profile?.tier ?? .phone {
-            case .phone:
-                Button {
-                    verifying = true
-                } label: {
-                    Label("Verify your ID", systemImage: "person.text.rectangle")
-                }
-            case .idSubmitted:
-                Label("We're checking your ID. This usually takes a day.", systemImage: "clock")
-            case .idVerified:
-                Label("Your ID is verified.", systemImage: "checkmark.seal.fill")
-            }
-        } header: {
-            Text("Verification")
-        } footer: {
-            if (profile?.tier ?? .phone) == .phone {
-                Text(app.isPoster
-                     ? "Verified posters get a badge workers can trust."
-                     : "Verified workers can be hired for jobs that need a verified worker.")
-            }
+private struct StatTile<Value: View>: View {
+    let label: String
+    @ViewBuilder var value: Value
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(Color.werkMuted)
+            value.font(.title3.bold()).foregroundStyle(Color.werkInk)
         }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .werkCard()
+        .accessibilityElement(children: .combine)
     }
+}
 
-    private var syncSection: some View {
-        Section {
-            let online = app.isConnected && !app.isServerUnreachable
-            HStack {
-                Text("Network")
-                Spacer()
-                StatusLabel(text: online ? "Online" : (app.isConnected ? "Can't reach WERK" : "Offline"),
-                            systemImage: online ? "wifi" : "wifi.slash",
-                            tint: online ? .secondary : .werkPending)
-            }
-            .accessibilityElement(children: .combine)
-            LabeledContent("Last updated",
-                           value: app.lastSyncedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
-            LabeledContent("Waiting to send", value: "\(outbox.count)")
-            Button {
-                Task { await app.sync() }
-            } label: {
-                HStack {
-                    Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
-                    Spacer()
-                    if app.isSyncing { ProgressView() }
+private struct AboutCard: View {
+    let profile: UserProfile
+    let isPoster: Bool
+
+    var body: some View {
+        TintedCard(title: "About", icon: "person.fill") {
+            DetailRow("Using WERK to", isPoster ? "Get help" : "Find work")
+            DetailRow("Area", profile.area ?? "Not set")
+            if !isPoster {
+                DetailRow("Kinds of work",
+                          profile.categories.isEmpty ? "Not set"
+                              : profile.categories.map(\.capitalized).joined(separator: ", "))
+                if let bio = profile.bio, !bio.isEmpty {
+                    Text(bio)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.werkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .disabled(app.isSyncing)
-        } header: {
-            Text("Sync")
-        } footer: {
-            if case .server(let message)? = app.lastReport?.failure {
-                Text("Last sync failed: \(message)")
-            }
-        }
-    }
-
-    private var signOut: some View {
-        Section {
-            Button("Sign Out", role: .destructive) { confirmingSignOut = true }
-        }
-        // On the Section: anchored to the Button inside it, the dialog never
-        // appeared once this Form also had sheets (iOS 26).
-        .confirmationDialog("Sign out of WERK?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
-        } message: {
-            if outbox.isEmpty {
-                Text("Your jobs and applications will be removed from this phone.")
-            } else {
-                Text("\(outbox.count) action(s) haven't been sent yet. Signing out deletes them.")
             }
         }
     }
 }
 
-extension ProfileView {
-    /// App Store 5.1.1(v): the account can be deleted in the app. What goes
-    /// and what stays follows `DELETE /v1/me` in openapi.yaml.
-    fileprivate var deleteAccount: some View {
-        Section {
-            Button(role: .destructive) {
-                deleteError = nil
-                confirmingDelete = true
-            } label: {
-                HStack {
-                    Text("Delete Account")
-                    Spacer()
-                    if isDeleting { ProgressView() }
-                }
-            }
-            .disabled(isDeleting || !app.isConnected)
-            if let deleteError {
-                Label(deleteError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color.werkDanger)
-            }
-        } footer: {
-            Text(app.isConnected
-                 ? "Permanently erases your account. You'll be asked to confirm."
-                 : "You're offline. Deleting your account needs a connection.")
-        }
-        .sensoryFeedback(.error, trigger: deleteFailed)
-        // On the Section, like Sign Out: see the note there.
-        .confirmationDialog("Delete your WERK account?", isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button("Delete Account", role: .destructive) { Task { await performDelete() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("""
-                Erased: your phone number, name, area, bio, skills, ID photos and details, and this phone's \
-                notifications. Your open jobs are cancelled and pending applications withdrawn.
+// MARK: Verification
 
-                Kept: finished jobs, payment records, reports and ratings, because the other person relies on \
-                them. They show "Deleted user", never your number.
+/// An invitation on ink until the ID is sent, then one quiet line.
+private struct VerificationCard: View {
+    let tier: VerificationTier
+    let isPoster: Bool
+    let onStart: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-                This can't be undone. You can sign up again later with the same number as a new account.
-                """)
+    var body: some View {
+        switch tier {
+        case .phone:
+            invitation
+        case .idSubmitted:
+            StatusLabel(text: "We're checking your ID. This usually takes a day.", systemImage: "clock.fill", tone: .pending)
+                .werkCard()
+        case .idVerified:
+            StatusLabel(text: "Your ID is verified.", systemImage: "checkmark.seal.fill", tone: .ok)
+                .werkCard()
         }
     }
 
-    private func performDelete() async {
+    private var invitation: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+                                                  : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return layout {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Verify your ID")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.werkOnInk)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isPoster
+                     ? "Verified posters get a badge workers can trust."
+                     : "Verified workers can be hired for jobs that need a verified worker.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.werkMutedOnInk)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Start", action: onStart)
+                .buttonStyle(.werkPill)
+                .accessibilityLabel("Start ID verification")
+        }
+        .padding(20)
+        .background(Color.werkInk, in: .rect(cornerRadius: WerkMetrics.cardRadius))
+    }
+}
+
+// MARK: Sync
+
+private struct SyncCard: View {
+    @Environment(AppModel.self) private var app
+    @Query private var outbox: [OutboxOp]
+
+    var body: some View {
+        let online = app.isConnected && !app.isServerUnreachable
+        TintedCard(title: "Sync", icon: "arrow.triangle.2.circlepath") {
+            DetailRow(label: "Network") {
+                StatusLabel(text: online ? "Online" : (app.isConnected ? "Can't reach WERK" : "Offline"),
+                            systemImage: online ? "wifi" : "wifi.slash",
+                            tone: online ? .ok : .pending)
+            }
+            DetailRow("Last updated", app.lastSyncedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
+            DetailRow("Waiting to send", "\(outbox.count)")
+            if case .server(let message)? = app.lastReport?.failure {
+                StatusLabel(text: "Last sync failed: \(message)", systemImage: "exclamationmark.triangle.fill", tone: .danger)
+            }
+            Button {
+                Task { await app.sync() }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Sync now")
+                    if app.isSyncing { ProgressView() }
+                }
+            }
+            .buttonStyle(.werkSecondary)
+            .disabled(app.isSyncing)
+        }
+    }
+}
+
+// MARK: Leaving
+
+private struct SignOutButton: View {
+    @Environment(AppModel.self) private var app
+    @Query private var outbox: [OutboxOp]
+    @State private var isConfirming = false
+
+    var body: some View {
+        Button("Sign out") { isConfirming = true }
+            .buttonStyle(.werkSecondary)
+            .confirmationDialog("Sign out of WERK?", isPresented: $isConfirming, titleVisibility: .visible) {
+                Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
+            } message: {
+                if outbox.isEmpty {
+                    Text("Your jobs and applications will be removed from this phone.")
+                } else {
+                    Text("\(outbox.count) action(s) haven't been sent yet. Signing out deletes them.")
+                }
+            }
+    }
+}
+
+/// App Store 5.1.1(v): the account can be deleted in the app. What goes
+/// and what stays follows `DELETE /v1/me` in openapi.yaml.
+private struct DeleteAccountButton: View {
+    @Environment(AppModel.self) private var app
+    @State private var isConfirming = false
+    @State private var isDeleting = false
+    @State private var error: String?
+    @State private var failures = 0
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button(role: .destructive) {
+                error = nil
+                isConfirming = true
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Delete account")
+                    if isDeleting { ProgressView() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(app.isConnected ? Color.werkDanger : Color.werkMuted)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isDeleting || !app.isConnected)
+            .confirmationDialog("Delete your WERK account?", isPresented: $isConfirming, titleVisibility: .visible) {
+                Button("Delete Account", role: .destructive) { Task { await delete() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("""
+                    Erased: your phone number, name, area, bio, skills, ID photos and details, and this phone's \
+                    notifications. Your open jobs are cancelled and pending applications withdrawn.
+
+                    Kept: finished jobs, payment records, reports and ratings, because the other person relies on \
+                    them. They show "Deleted user", never your number.
+
+                    This can't be undone. You can sign up again later with the same number as a new account.
+                    """)
+            }
+            if let error {
+                StatusLabel(text: error, systemImage: "exclamationmark.triangle.fill", tone: .danger)
+            }
+            Text(app.isConnected
+                 ? "Permanently erases your account. You'll be asked to confirm."
+                 : "You're offline. Deleting your account needs a connection.")
+                .font(.footnote)
+                .foregroundStyle(Color.werkMuted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .sensoryFeedback(.error, trigger: failures)
+    }
+
+    private func delete() async {
         isDeleting = true
         defer { isDeleting = false }
         do {
             // On success the session ends and the app returns to sign-in.
             try await app.deleteAccount()
         } catch {
-            deleteError = AppModel.deleteAccountFailure(error)
-            deleteFailed += 1
+            self.error = AppModel.deleteAccountFailure(error)
+            failures += 1
         }
     }
 }
+
+// MARK: Edit
 
 struct ProfileEditView: View {
     @Environment(AppModel.self) private var app
@@ -250,58 +348,54 @@ struct ProfileEditView: View {
         NavigationStack {
             Form {
                 Section("Name") {
-                    TextField("Your name", text: $model.name)
+                    TextField("Your name", text: $model.name, prompt: Text("Your name").foregroundStyle(Color.werkMuted))
                         .textContentType(.name)
                 }
                 Section {
-                    TextField("e.g. Adum, Kumasi", text: $model.area)
+                    TextField("e.g. Adum, Kumasi", text: $model.area,
+                              prompt: Text("e.g. Adum, Kumasi").foregroundStyle(Color.werkMuted))
                         .textContentType(.addressCity)
                 } header: {
                     Text("Area")
                 } footer: {
-                    Text("Your area, not your address. Nobody sees where you live.")
+                    Text("Your area, not your address. Nobody sees where you live.").foregroundStyle(Color.werkMuted)
                 }
                 if model.isWorker {
                     Section {
-                        ForEach(JobCategory.allCases) { category in
-                            let selected = model.categories.contains(category.rawValue)
-                            Button {
-                                model.toggle(category)
-                            } label: {
-                                HStack {
-                                    Text(category.label).foregroundStyle(.primary)
-                                    Spacer()
-                                    if selected { Image(systemName: "checkmark").foregroundStyle(Color.werkCopper) }
+                        WrappingLayout {
+                            ForEach(JobCategory.allCases) { category in
+                                ChoicePill(title: category.label, icon: category.icon,
+                                           isSelected: model.categories.contains(category.rawValue)) {
+                                    model.toggle(category)
                                 }
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
                             }
-                            // Plain, so the row reads as a choice (white text,
-                            // copper tick), like Settings, not as a copper link.
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
+                        .padding(.vertical, 6)
                     } header: {
                         Text("Kinds of work")
                     } footer: {
                         Text("Choose up to \(ProfileEditModel.maxCategories). \(model.categories.count) chosen.")
+                            .foregroundStyle(Color.werkMuted)
                     }
                     Section {
-                        TextField("A line about your experience", text: $model.bio, axis: .vertical)
+                        TextField("A line about your experience", text: $model.bio,
+                                  prompt: Text("A line about your experience").foregroundStyle(Color.werkMuted), axis: .vertical)
                             .lineLimit(3...6)
                     } header: {
                         Text("Bio")
                     } footer: {
                         Text("\(model.bio.count) of \(ProfileEditModel.bioLimit) characters")
-                            .foregroundStyle(model.bio.count > ProfileEditModel.bioLimit ? .red : .secondary)
+                            .foregroundStyle(model.bio.count > ProfileEditModel.bioLimit ? Color.werkDanger : Color.werkMuted)
                     }
                 }
                 if let error = model.error {
-                    Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger) }
+                    Section {
+                        StatusLabel(text: error, systemImage: "exclamationmark.triangle.fill", tone: .danger)
+                    }
                 }
             }
-            .werkBackground()
-            .navigationTitle("Edit Profile")
+            .werkForm()
+            .navigationTitle("Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: saved)
             .toolbar {
@@ -322,6 +416,40 @@ struct ProfileEditView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Left to right, onto a new line when the next one doesn't fit.
+private struct WrappingLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(of: subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(of: subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+
+    private func frames(of subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var origin = CGPoint.zero
+        var rowHeight: CGFloat = 0
+        return subviews.map { subview in
+            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if origin.x > 0, origin.x + size.width > width {
+                origin = CGPoint(x: 0, y: origin.y + rowHeight + spacing)
+                rowHeight = 0
+            }
+            defer {
+                origin.x += size.width + spacing
+                rowHeight = max(rowHeight, size.height)
+            }
+            return CGRect(origin: origin, size: size)
         }
     }
 }

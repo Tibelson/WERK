@@ -41,8 +41,9 @@ targets:
           NSAllowsLocalNetworking: true
         WERKAPIBaseURL: $(WERK_API_BASE_URL)
         NSCameraUsageDescription: WERK uses the camera only to take a photo of your ID for verification.
-        # The brand is dark-first (docs/themes.png).
-        UIUserInterfaceStyle: Dark
+        # The app is light (docs/design-system.md, "iPhone"); only the launch
+        # moment and the sign-in hero keep the brand's ink background.
+        UIUserInterfaceStyle: Light
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.werk.ios

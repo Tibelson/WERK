@@ -11,54 +11,82 @@ struct RatingSheet: View {
     @State private var comment = ""
     @State private var saveError: String?
 
+    private static let words = ["Poor", "Fair", "Okay", "Good", "Great"]
+    private static let commentLimit = 500
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    StarPicker(stars: $stars)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                } header: {
-                    Text(ratingWorker ? "How was the worker?" : "How was the poster?")
-                } footer: {
-                    Text(agreement.jobTitle)
-                }
-                Section {
-                    TextField("Optional", text: $comment, axis: .vertical)
-                        .lineLimit(3...6)
-                } header: {
-                    Text("Comment")
-                } footer: {
-                    Text("\(comment.count) of 500 characters")
-                        .foregroundStyle(comment.count > 500 ? .red : .secondary)
-                }
-                if let saveError {
-                    Section { Text(saveError).foregroundStyle(Color.werkDanger) }
-                }
+            WerkPage(spacing: 24) {
+                question
+                commentField
             }
-            .werkBackground()
             .navigationTitle("Rate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
-                        do {
-                            try app.outbox.rate(agreement, stars: stars, comment: comment)
-                            Task { await app.sync() }
-                            dismiss()
-                        } catch {
-                            saveError = "Couldn't save your rating on this phone. Try again."
-                        }
-                    }
-                    .disabled(stars == 0 || comment.count > 500)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                WerkBottomBar(error: saveError) {
+                    Button("Send rating", action: send)
+                        .buttonStyle(.werkPrimary)
+                        .disabled(stars == 0 || comment.count > Self.commentLimit)
                 }
             }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var question: some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 4) {
+                Text(ratingWorker ? "How was the worker?" : "How was the poster?")
+                    .font(.title2.bold())
+                    .foregroundStyle(Color.werkInk)
+                    .accessibilityAddTraits(.isHeader)
+                Text(agreement.jobTitle).font(.subheadline).foregroundStyle(Color.werkMuted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 8) {
+                StarPicker(stars: $stars)
+                // Always there, so the first tap doesn't push the page down.
+                Text(stars == 0 ? "Tap a star" : Self.words[stars - 1])
+                    .font(.headline)
+                    .foregroundStyle(stars == 0 ? Color.werkMuted : Color.werkInk)
+                    .accessibilityHidden(stars == 0)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var commentField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Comment")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.werkInk)
+                .accessibilityHidden(true)
+            TextField("Comment", text: $comment, prompt: Text("Optional").foregroundStyle(Color.werkMuted), axis: .vertical)
+                .foregroundStyle(Color.werkInk)
+                .lineLimit(3...6)
+                .werkCard()
+            Text("\(comment.count) of \(Self.commentLimit) characters")
+                .font(.footnote)
+                .foregroundStyle(comment.count > Self.commentLimit ? Color.werkDanger : Color.werkMuted)
+        }
+    }
+
+    private func send() {
+        do {
+            try app.outbox.rate(agreement, stars: stars, comment: comment)
+            Task { await app.sync() }
+            dismiss()
+        } catch {
+            saveError = "Couldn't save your rating on this phone. Try again."
         }
     }
 }
 
-/// Five tappable stars, 44 pt each, adjustable with VoiceOver swipes.
+/// Five tappable stars, at least 44 pt each, adjustable with VoiceOver swipes.
 struct StarPicker: View {
     @Binding var stars: Int
 
@@ -68,14 +96,21 @@ struct StarPicker: View {
                 Button {
                     stars = value
                 } label: {
-                    Image(systemName: value <= stars ? "star.fill" : "star")
-                        .font(.title)
-                        .foregroundStyle(value <= stars ? Color.werkCopper : .secondary)
-                        .frame(minWidth: 44, minHeight: 44)
+                    // Copper alone is too faint on white, so the ink outline stays.
+                    Image(systemName: "star")
+                        .foregroundStyle(Color.werkInk)
+                        .background {
+                            if value <= stars { Image(systemName: "star.fill").foregroundStyle(Color.werkCopper) }
+                        }
+                        .font(.largeTitle)
+                        .frame(minWidth: 44, minHeight: 52)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
             }
         }
+        // Any larger and five no longer fit across a small phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .sensoryFeedback(.selection, trigger: stars)
         .accessibilityElement()
         .accessibilityLabel("Rating")

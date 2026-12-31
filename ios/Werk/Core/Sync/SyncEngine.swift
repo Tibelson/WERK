@@ -167,6 +167,8 @@ actor SyncEngine: ModelActor {
             if let app = try application(op.key) {
                 app.syncState = .failed
                 app.failureReason = result.reason
+                addAlert("failed:\(op.key)", .rejected, "Application not sent", SyncCopy.reason(result.reason),
+                         target: op.entityId, at: .now)
             }
         } else if let agreement = try agreement(op.entityId) {
             // A rating the server already has counts as rated; any other

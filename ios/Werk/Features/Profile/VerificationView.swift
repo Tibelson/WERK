@@ -18,8 +18,7 @@ struct VerificationView: View {
             Group {
                 if done { sentView } else { form }
             }
-            .werkBackground()
-            .navigationTitle("Verify Your ID")
+            .navigationTitle("Verify your ID")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: sent)
             .toolbar {
@@ -40,6 +39,7 @@ struct VerificationView: View {
                       systemImage: "lock")
                 Label("You can delete your account and this data at any time.", systemImage: "trash")
                 Toggle("I agree to WERK using my ID to verify who I am", isOn: $model.consented)
+                    .fontWeight(.semibold)
             } header: {
                 Text("Before you start")
             }
@@ -49,64 +49,25 @@ struct VerificationView: View {
                     Picker("ID type", selection: $model.idType) {
                         ForEach(IDType.allCases) { Text($0.label).tag($0) }
                     }
-                    TextField("ID number", text: $model.idNumber)
+                    TextField("ID number", text: $model.idNumber, prompt: Text("ID number").foregroundStyle(Color.werkMuted))
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .privacySensitive()
                 }
 
                 Section {
-                    if let data = model.photo, let image = UIImage(data: data) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxHeight: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .accessibilityLabel("Photo of your ID")
-                        if let size = model.photoSizeText {
-                            Text("Ready to send · \(size)").font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                    let pickerTitle = model.photo == nil ? "Choose a Photo" : "Choose Another Photo"
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label(pickerTitle, systemImage: "photo")
-                    }
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button {
-                            showingCamera = true
-                        } label: {
-                            Label("Take a Photo", systemImage: "camera")
-                        }
-                    }
+                    photoRow
                 } header: {
                     Text("Photo of the ID")
                 } footer: {
-                    Text("The whole card, flat, in good light, with the text readable.")
-                }
-
-                Section {
-                    Button {
-                        Task {
-                            if await model.submit(using: { try await app.submitVerification($0) }) {
-                                sent += 1
-                                done = true
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            Text("Send for Review")
-                            if model.isSending { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(model.problem != nil || model.isSending)
-                } footer: {
-                    if let error = model.error {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger)
-                    } else if let problem = model.problem {
-                        Text(problem)
-                    }
+                    Text("The whole card, flat, in good light, with the text readable.").foregroundStyle(Color.werkMuted)
                 }
             }
+        }
+        .werkForm()
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.consented { sendBar }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -122,12 +83,73 @@ struct VerificationView: View {
         }
     }
 
-    private var sentView: some View {
-        ContentUnavailableView {
-            Label("ID sent", systemImage: "clock.badge.checkmark")
-        } description: {
-            Text("We'll check it and update your profile. Until then your profile says \"ID under review\".")
+    /// One row: the photo, once there is one, over the ways to add it.
+    private var photoRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let data = model.photo, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 200)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Photo of your ID")
+                if let size = model.photoSizeText {
+                    Text("Ready to send · \(size)").font(.footnote).foregroundStyle(Color.werkMuted)
+                }
+            }
+            let pickerTitle = model.photo == nil ? "Choose a photo" : "Choose another photo"
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Label(pickerTitle, systemImage: "photo")
+            }
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button {
+                    showingCamera = true
+                } label: {
+                    Label("Take a photo", systemImage: "camera")
+                }
+            }
         }
+        .buttonStyle(.werkSecondary)
+        .labelStyle(.titleAndIcon)
+        .padding(.vertical, 6)
+    }
+
+    /// Always in reach, with what's still missing said right above the button.
+    private var sendBar: some View {
+        WerkBottomBar(error: model.error, hint: model.problem) {
+            Button {
+                Task {
+                    if await model.submit(using: { try await app.submitVerification($0) }) {
+                        sent += 1
+                        done = true
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Text("Send for review")
+                    if model.isSending { ProgressView() }
+                }
+            }
+            .buttonStyle(.werkPrimary)
+            .disabled(model.problem != nil || model.isSending)
+        }
+    }
+
+    private var sentView: some View {
+        // Scrolls only when the largest text sizes need it to.
+        ViewThatFits(in: .vertical) {
+            sentCard
+            ScrollView { sentCard }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.werkPage)
+    }
+
+    private var sentCard: some View {
+        EmptyCard(icon: "clock.badge.checkmark", title: "ID sent",
+                  message: "We'll check it and update your profile. Until then your profile says \"ID under review\".")
+            .padding(WerkMetrics.gutter)
     }
 }
 

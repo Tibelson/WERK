@@ -291,3 +291,28 @@ struct UpcomingJobsTests {
         #expect(items.first { $0.name == "area" }?.value == "Adum")
     }
 }
+
+/// SwiftUI cancels a pull-to-refresh when the page redraws under it, which the
+/// sync itself causes. That must not look like a lost connection.
+@MainActor
+struct RefreshTests {
+    @Test func `a cancelled refresh still finishes and is never called offline`() async throws {
+        let server = TestServer()
+        await server.on("GET /v1/sync/changes", 200, Fixtures.changes(jobs: [Fixtures.job]))
+        await server.on("GET /v1/me", 200, Fixtures.me)
+        let session = Session(accessToken: "a", refreshToken: "r", userId: "u1", phone: "+233241234567", role: "worker")
+        let app = AppModel(container: try WerkSchema.container(inMemory: true), baseURL: URL(string: "http://werk.test")!,
+                           initialSession: session, persist: { _ in },
+                           transport: { request in
+                               // Throws when cancelled, as URLSession does.
+                               try await Task.sleep(for: .milliseconds(60))
+                               return try await server.handle(request)
+                           })
+        let pull = Task { await app.sync() }
+        try await Task.sleep(for: .milliseconds(15))
+        pull.cancel()
+        await pull.value
+        #expect(!app.isServerUnreachable)
+        #expect(app.lastSyncedAt != nil)
+    }
+}

@@ -23,44 +23,47 @@ struct FilterSheet: View {
                     }
                 }
                 Section("Area") {
-                    TextField("Any area, e.g. Adum", text: $draft.area)
+                    TextField("Any area, e.g. Adum", text: $draft.area,
+                              prompt: Text("Any area, e.g. Adum").foregroundStyle(Color.werkMuted))
                         .textContentType(.addressCity)
                 }
                 Section {
                     HStack {
-                        Text("GHS")
-                        TextField("Any", text: $payText)
+                        Text("GHS").accessibilityHidden(true)
+                        TextField("Any", text: $payText, prompt: Text("Any").foregroundStyle(Color.werkMuted))
                             .keyboardType(.numberPad)
                             .onChange(of: payText) { _, text in
                                 let digits = text.filter(\.isNumber)
                                 if digits != text { payText = digits }
                                 draft.minPayCedis = Int(digits)
                             }
+                            .accessibilityLabel("Minimum pay in Ghana cedis")
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Minimum pay in Ghana cedis")
                 } header: {
                     Text("Minimum pay")
                 }
+            }
+            .werkForm()
+            .navigationTitle("Filter")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 if draft.isActive {
-                    Section {
-                        Button("Clear Filters", role: .destructive) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Reset") {
                             draft = JobsFilter()
                             payText = ""
                         }
                     }
                 }
             }
-            .werkBackground()
-            .navigationTitle("Filter")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                WerkBottomBar {
+                    Button("Show jobs") {
                         filter = draft
                         dismiss()
                     }
+                    .buttonStyle(.werkPrimary)
                 }
             }
         }

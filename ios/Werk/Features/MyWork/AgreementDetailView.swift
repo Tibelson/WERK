@@ -5,168 +5,121 @@ import SwiftUI
 /// confirm done, payment declarations, report a problem. WERK records these;
 /// it never moves money (AGENTS.md rule 6).
 struct AgreementDetailView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.openURL) private var openURL
     @Query private var agreements: [Agreement]
-    @Query private var pendingOps: [OutboxOp]
-    @State private var confirmingDone = false
-    @State private var confirmingPayment = false
-    @State private var reporting = false
-    @State private var rating = false
-    @State private var sent = 0
-    @State private var saveError: String?
 
     init(agreementId: String) {
         _agreements = Query(filter: #Predicate<Agreement> { $0.id == agreementId })
-        _pendingOps = Query(filter: #Predicate<OutboxOp> { $0.entityId == agreementId }, sort: \OutboxOp.createdAt)
     }
 
     var body: some View {
         Group {
             if let agreement = agreements.first {
-                form(agreement)
+                AgreementPage(agreement: agreement)
             } else {
                 ContentUnavailableView("Agreement not found", systemImage: "doc.text")
             }
         }
         .navigationTitle("Agreement")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AgreementPage: View {
+    let agreement: Agreement
+    @Environment(AppModel.self) private var app
+    @Query private var jobs: [Job]
+    @Query private var applicants: [Applicant]
+    @Query private var pendingOps: [OutboxOp]
+    @State private var reporting = false
+    @State private var rating = false
+    @State private var sent = 0
+    @State private var saveError: String?
+
+    init(agreement: Agreement) {
+        self.agreement = agreement
+        let id = agreement.id, jobId = agreement.jobId, workerId = agreement.workerId
+        _jobs = Query(filter: #Predicate<Job> { $0.id == jobId })
+        _applicants = Query(filter: #Predicate<Applicant> { $0.jobId == jobId && $0.workerId == workerId })
+        _pendingOps = Query(filter: #Predicate<OutboxOp> { $0.entityId == id }, sort: \OutboxOp.createdAt)
+    }
+
+    private var isWorker: Bool { app.session?.userId == agreement.workerId }
+
+    private var pending: Set<String> { Set(pendingOps.map(\.type)) }
+
+    private var actions: [NextAction] {
+        JobProgress.nextActions(for: agreement, isWorker: isWorker, pending: pending)
+    }
+
+    var body: some View {
+        WerkPage(spacing: 20) {
+            AgreementHeader(agreement: agreement, category: jobs.first?.category,
+                            status: JobProgress.status(of: agreement, isWorker: isWorker, now: app.now, pending: pending))
+            StepTracker(steps: JobProgress.steps(for: agreement, isWorker: isWorker))
+            if agreement.hasOpenReport {
+                StatusLabel(text: "On hold · a report is open. A WERK admin will review it.",
+                            systemImage: "exclamationmark.bubble.fill", tone: .pending)
+            }
+            unsent
+            AgreementTerms(agreement: agreement)
+            contact
+            VStack(alignment: .leading, spacing: 4) {
+                SectionHeader(title: "Activity")
+                TimelineCard(events: JobProgress.timeline(for: agreement, isWorker: isWorker))
+            }
+            if let stars = agreement.myRatingStars {
+                StatusLabel(text: "You rated this job \(stars) of 5", systemImage: "star.fill")
+            }
+            reportButton
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !actions.isEmpty || saveError != nil {
+                WerkBottomBar(error: saveError) {
+                    NextSteps(agreement: agreement, isWorker: isWorker, actions: actions, save: save) { rating = true }
+                }
+            }
+        }
+        .sheet(isPresented: $reporting) { ReportSheet(agreement: agreement) }
+        .sheet(isPresented: $rating) { RatingSheet(agreement: agreement, ratingWorker: !isWorker) }
         .sensoryFeedback(.success, trigger: sent)
     }
 
-    private func isWorker(_ a: Agreement) -> Bool {
-        app.session?.userId == a.workerId
+    private var contact: some View {
+        ContactCard(
+            name: isWorker ? jobs.first?.givenPosterName : applicants.first?.givenName,
+            fallback: isWorker ? "Your poster" : "Your worker",
+            role: isWorker ? "Your poster" : "Your worker",
+            phone: agreement.contactPhone
+        )
     }
 
-    private func pending(_ type: String) -> Bool {
-        pendingOps.contains { $0.type == type }
-    }
-
-    private func form(_ a: Agreement) -> some View {
-        Form {
-            Section("Terms") {
-                Text(a.jobTitle).font(.headline.width(.expanded))
-                LabeledContent("Pay") { PayText(pesewas: a.payPesewas, unit: a.payUnit) }
-                LabeledContent("When", value: a.startsAt.jobTime)
-                if let place = a.locationText { LabeledContent("Where", value: place) }
-                if let code = a.shortCode { ShortCodeRow(code: code) }
-            }
-
-            Section {
-                if let phone = a.contactPhone, let url = URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })") {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        Label(isWorker(a) ? "Call the poster" : "Call the worker", systemImage: "phone")
-                    }
+    /// What is still on the phone, and what the server refused.
+    @ViewBuilder private var unsent: some View {
+        if !pendingOps.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(pendingOps) { op in
+                    StatusLabel(text: "\(label(for: op)) · waiting to send", systemImage: "clock.arrow.circlepath", tone: .pending)
                 }
-                if let place = a.locationText,
-                   let url = URL(string: "https://maps.apple.com/?q=\(place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        Label("Directions", systemImage: "map")
-                    }
-                }
-            }
-
-            Section("Progress") {
-                step("You confirmed it's done", done: isWorker(a) ? a.workerConfirmedAt : a.posterConfirmedAt)
-                step(isWorker(a) ? "Poster confirmed it's done" : "Worker confirmed it's done",
-                     done: isWorker(a) ? a.posterConfirmedAt : a.workerConfirmedAt)
-                step("Poster marked as paid", done: a.posterMarkedPaidAt)
-                step("Worker confirmed payment received", done: a.workerConfirmedPaidAt)
-                if a.hasOpenReport {
-                    StatusLabel(text: "On hold · a report is open", systemImage: "exclamationmark.bubble.fill", tint: .werkPending)
-                }
-            }
-
-            actions(a)
-
-            if !pendingOps.isEmpty {
-                Section {
-                    ForEach(pendingOps) { op in
-                        StatusLabel(text: "\(label(for: op)) · waiting to send", systemImage: "clock.arrow.circlepath", tint: .werkPending)
-                    }
-                } footer: {
-                    Text(SyncCopy.pending)
-                }
-            }
-            if let rejection = a.lastRejection {
-                Section {
-                    Label("Not accepted: \(SyncCopy.reason(rejection))", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.werkDanger)
-                }
-            }
-            if let saveError {
-                Section { Text(saveError).foregroundStyle(Color.werkDanger) }
+                Text(SyncCopy.pending).font(.footnote).foregroundStyle(Color.werkMuted)
             }
         }
-        .werkBackground()
-        .sheet(isPresented: $reporting) { ReportSheet(agreement: a) }
-        .sheet(isPresented: $rating) { RatingSheet(agreement: a, ratingWorker: !isWorker(a)) }
-    }
-
-    @ViewBuilder private func actions(_ a: Agreement) -> some View {
-        let myConfirmation = isWorker(a) ? a.workerConfirmedAt : a.posterConfirmedAt
-        let myPaymentDone = isWorker(a) ? a.workerConfirmedPaidAt : a.posterMarkedPaidAt
-        Section {
-            if myConfirmation == nil && !pending("COMPLETE") {
-                Button {
-                    confirmingDone = true
-                } label: {
-                    Label("Confirm Job Done", systemImage: "checkmark.circle")
-                }
-                .confirmationDialog("Confirm the job is done?", isPresented: $confirmingDone, titleVisibility: .visible) {
-                    Button("Confirm Job Done") { run { try app.outbox.confirmDone(a) } }
-                } message: {
-                    Text("The job is complete when both of you confirm.")
-                }
-            }
-            if myConfirmation != nil && myPaymentDone == nil && !pending("PAID") {
-                Button {
-                    confirmingPayment = true
-                } label: {
-                    Label(isWorker(a) ? "Record payment" : "Mark as paid", systemImage: "banknote")
-                }
-                .confirmationDialog("Payment", isPresented: $confirmingPayment, titleVisibility: .visible) {
-                    if isWorker(a) {
-                        Button("I received the payment") { run { try app.outbox.declarePayment(.confirmedReceived, on: a) } }
-                        Button("I was not paid", role: .destructive) { run { try app.outbox.declarePayment(.notReceived, on: a) } }
-                    } else {
-                        Button("I have paid the worker") { run { try app.outbox.declarePayment(.markedPaid, on: a) } }
-                    }
-                } message: {
-                    Text("WERK records what you tell it. It does not move money.")
-                }
-            }
-            if a.isComplete, let stars = a.myRatingStars {
-                Label("You rated this job \(stars) of 5", systemImage: "star.fill")
-            } else if a.isComplete && a.canRate && !pending("RATE") {
-                Button {
-                    rating = true
-                } label: {
-                    Label(isWorker(a) ? "Rate the Poster" : "Rate the Worker", systemImage: "star")
-                }
-            }
-            Button(role: .destructive) {
-                reporting = true
-            } label: {
-                Label("Report a Problem", systemImage: "exclamationmark.bubble")
-            }
+        if let rejection = agreement.lastRejection {
+            StatusLabel(text: "Not accepted: \(SyncCopy.reason(rejection))",
+                        systemImage: "exclamationmark.triangle.fill", tone: .danger)
         }
     }
 
-    private func step(_ title: String, done: Date?) -> some View {
-        HStack {
-            Image(systemName: done == nil ? "circle" : "checkmark.circle.fill")
-                .foregroundStyle(done == nil ? Color.secondary : Color.werkOk)
-            Text(title)
-            Spacer()
-            if let done { Text(done.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
+    private var reportButton: some View {
+        Button {
+            reporting = true
+        } label: {
+            Label("Report a problem", systemImage: "exclamationmark.bubble")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.werkDanger)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(done == nil ? "Not yet" : "Done")
+        .buttonStyle(.plain)
     }
 
     private func label(for op: OutboxOp) -> String {
@@ -179,7 +132,7 @@ struct AgreementDetailView: View {
         }
     }
 
-    private func run(_ write: () throws -> Void) {
+    private func save(_ write: () throws -> Void) {
         do {
             try write()
             saveError = nil
@@ -187,6 +140,133 @@ struct AgreementDetailView: View {
             Task { await app.sync() }
         } catch {
             saveError = "Couldn't save this on your phone. Try again."
+        }
+    }
+}
+
+/// Code and status, then the job and its pay.
+private struct AgreementHeader: View {
+    let agreement: Agreement
+    let category: String?
+    let status: JobStatus
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // The code, its copy button and a long status don't always fit on
+            // one line, even below the accessibility text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    identity.frame(maxWidth: .infinity, alignment: .leading)
+                    chip
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    identity
+                    chip
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(agreement.jobTitle)
+                    .font(.title2.bold())
+                    .foregroundStyle(Color.werkInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                PayHeadline(pesewas: agreement.payPesewas, unit: agreement.payUnit)
+            }
+        }
+    }
+
+    private var identity: some View {
+        HStack(spacing: 12) {
+            CircleIcon(systemImage: JobCategory.icon(for: category), size: 56)
+            if let code = agreement.shortCode { JobCodeLabel(code: code) }
+        }
+    }
+
+    private var chip: some View { StatusChip(status) }
+}
+
+private struct AgreementTerms: View {
+    let agreement: Agreement
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        TintedCard(title: "Job details", icon: "doc.text.fill") {
+            DetailRow("When", agreement.startsAt.jobTime)
+            if let minutes = agreement.durationMinutes { DetailRow("How long", minutes.asDuration) }
+            if let place = agreement.locationText {
+                DetailRow("Where", place)
+                if let url = URL(string: "https://maps.apple.com/?q=\(place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Label("Directions", systemImage: "map")
+                    }
+                    .buttonStyle(.werkSecondary)
+                }
+            }
+        }
+    }
+}
+
+/// The buttons in the bottom bar. Each dialog hangs on the button that opens
+/// it: two on one container silently fail on iOS 26.
+private struct NextSteps: View {
+    let agreement: Agreement
+    let isWorker: Bool
+    let actions: [NextAction]
+    let save: (() throws -> Void) -> Void
+    let onRate: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var confirmingDone = false
+    @State private var confirmingPayment = false
+
+    var body: some View {
+        ForEach(actions, id: \.self) { action in
+            let isMain = action == actions.first
+            switch action {
+            case .confirmDone: confirmDone(isMain)
+            case .recordPayment: recordPayment(isMain)
+            case .rate: StepButton(title: isWorker ? "Rate the poster" : "Rate the worker", icon: "star", isMain: isMain, action: onRate)
+            }
+        }
+    }
+
+    private func confirmDone(_ isMain: Bool) -> some View {
+        StepButton(title: "Confirm job done", icon: "checkmark.circle", isMain: isMain) { confirmingDone = true }
+            .confirmationDialog("Confirm the job is done?", isPresented: $confirmingDone, titleVisibility: .visible) {
+                Button("Confirm job done") { save { try app.outbox.confirmDone(agreement) } }
+            } message: {
+                Text("The job is complete when both of you confirm.")
+            }
+    }
+
+    private func recordPayment(_ isMain: Bool) -> some View {
+        StepButton(title: isWorker ? "Record payment" : "Mark as paid", icon: "banknote", isMain: isMain) { confirmingPayment = true }
+            .confirmationDialog("Payment", isPresented: $confirmingPayment, titleVisibility: .visible) {
+                if isWorker {
+                    Button("I received the payment") { save { try app.outbox.declarePayment(.confirmedReceived, on: agreement) } }
+                    Button("I was not paid", role: .destructive) { save { try app.outbox.declarePayment(.notReceived, on: agreement) } }
+                } else {
+                    Button("I have paid the worker") { save { try app.outbox.declarePayment(.markedPaid, on: agreement) } }
+                }
+            } message: {
+                Text("WERK records what you tell it. It does not move money.")
+            }
+    }
+}
+
+/// Ink for the next step, grey for the one after it.
+private struct StepButton: View {
+    let title: String
+    let icon: String
+    let isMain: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if isMain {
+            Button(title, systemImage: icon, action: action).buttonStyle(.werkPrimary)
+        } else {
+            Button(title, systemImage: icon, action: action).buttonStyle(.werkSecondary)
         }
     }
 }
@@ -203,6 +283,7 @@ struct ReportSheet: View {
         NavigationStack {
             Form {
                 Section("What happened?") {
+                    // Inline, a picker is a list of rows with a tick on the chosen one.
                     Picker("Problem", selection: $type) {
                         ForEach(ReportType.allCases) { Text($0.label).tag($0) }
                     }
@@ -210,30 +291,35 @@ struct ReportSheet: View {
                     .labelsHidden()
                 }
                 Section {
-                    TextField("Tell us more (optional)", text: $details, axis: .vertical)
+                    TextField("Tell us more (optional)", text: $details,
+                              prompt: Text("Tell us more (optional)").foregroundStyle(Color.werkMuted), axis: .vertical)
                         .lineLimit(3...6)
                 } footer: {
                     Text("A WERK admin reviews every report. Sends automatically when you're back online.")
+                        .foregroundStyle(Color.werkMuted)
                 }
-                if let saveError { Section { Text(saveError).foregroundStyle(Color.werkDanger) } }
             }
-            .werkBackground()
-            .navigationTitle("Report a Problem")
+            .werkForm()
+            .navigationTitle("Report a problem")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") {
-                        do {
-                            try app.outbox.report(type, details: details, on: agreement)
-                            Task { await app.sync() }
-                            dismiss()
-                        } catch {
-                            saveError = "Couldn't save the report on your phone. Try again."
-                        }
-                    }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                WerkBottomBar(error: saveError) {
+                    Button("Send report", action: send).buttonStyle(.werkPrimary)
                 }
             }
+        }
+    }
+
+    private func send() {
+        do {
+            try app.outbox.report(type, details: details, on: agreement)
+            Task { await app.sync() }
+            dismiss()
+        } catch {
+            saveError = "Couldn't save the report on your phone. Try again."
         }
     }
 }

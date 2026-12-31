@@ -5,15 +5,16 @@ import Foundation
 /// this turns a draft into a valid `JobCreate` or says what's missing.
 enum PostJobRules {
     static func problems(_ d: JobDraft, now: Date = .now) -> [String] {
+        // In the form's order: the first one is shown above the Post button.
         var out: [String] = []
         let title = d.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.isEmpty { out.append("Give the job a title.") }
         if title.count > 120 { out.append("The title can be at most 120 characters.") }
+        if d.area.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append("Say which area the job is in.") }
+        if d.startsAt < now { out.append("Pick a start time in the future.") }
         if Money.pesewas(from: d.payText) == nil || Money.pesewas(from: d.payText) == 0 {
             out.append("Enter the pay in cedis, e.g. 80 or 80.50.")
         }
-        if d.area.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append("Say which area the job is in.") }
-        if d.startsAt < now { out.append("Pick a start time in the future.") }
         if !(1...50).contains(d.slots) { out.append("Workers needed must be between 1 and 50.") }
         if d.durationMinutes < 15 { out.append("The job must last at least 15 minutes.") }
         if d.jobDescription.count > 2000 { out.append("The description can be at most 2,000 characters.") }
