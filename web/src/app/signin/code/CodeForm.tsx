@@ -10,9 +10,9 @@ export function CodeForm() {
   // No hidden phone field: the server reads it from the httpOnly cookie, so the
   // number never appears in the HTML or in a form submission body.
   return (
-    <form action={action} className="mt-6 space-y-4" noValidate>
+    <form action={action} className="mt-5 space-y-4" noValidate>
       <div>
-        <label htmlFor="code" className="block text-sm font-medium text-paper">
+        <label htmlFor="code" className="block text-sm font-medium text-ink">
           6-digit code
         </label>
         <input
@@ -26,7 +26,8 @@ export function CodeForm() {
           autoFocus
           aria-describedby={state.error ? 'code-error' : undefined}
           aria-invalid={state.error ? true : undefined}
-          className="field mt-1 text-center text-2xl tracking-[0.4em] tabular-nums"
+          // The indent balances the space after the last digit, so the code is centred.
+          className="field mt-1.5 min-h-14 scroll-mb-28 text-center indent-[0.4em] text-2xl font-semibold tracking-[0.4em] tabular-nums"
         />
         <FieldError id="code-error" show={!!state.error} message={state.error} />
       </div>

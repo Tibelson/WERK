@@ -19,9 +19,9 @@ export function FieldError({
 }) {
   if (!show || !message) return null;
   return (
-    <p id={id} role="alert" className="mt-1 flex items-start gap-1 text-sm text-danger">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden className="mt-0.5 shrink-0">
-        <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.7 3h1.4v5H7.3zm0 6h1.4v1.5H7.3z" />
+    <p id={id} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-danger">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden className="mt-[3px] shrink-0">
+        <path d="M8 1.5 15.2 14H.8zM7.3 6v4h1.4V6zm0 5v1.4h1.4V11z" />
       </svg>
       <span>{message}</span>
     </p>
@@ -43,7 +43,7 @@ export function SubmitButton({
       disabled={pending}
       // aria-live so the state change is announced, not just visible.
       aria-live="polite"
-      className="btn-primary text-base sm:w-full"
+      className="btn-primary min-h-[52px] sm:w-full"
     >
       {pending ? pendingLabel : children}
     </button>

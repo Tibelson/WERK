@@ -52,7 +52,7 @@ test('full poster journey against the real backend', async ({ page }) => {
   // Post a real job through the UI.
   await page.goto(`${APP}/jobs/new`);
   await page.getByLabel('Job title').fill('Weekend waiter');
-  await page.getByLabel('Category').selectOption('hospitality');
+  await page.getByLabel('Kind of work').selectOption('hospitality');
   await page.getByLabel('Area').fill('Adum');
   await page.getByLabel('Landmark (optional)').fill('Behind Adum post office');
   const when = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16);
@@ -67,7 +67,7 @@ test('full poster journey against the real backend', async ({ page }) => {
 
   // The real backend stored integer pesewas and generated a short code.
   await expect(page.getByRole('heading', { level: 1, name: 'Weekend waiter' })).toBeVisible();
-  await expect(page.getByText('GHS 80.50/shift')).toBeVisible();
+  await expect(page.getByText('GHS 80.50 / shift')).toBeVisible();
   const shortCode = await page.locator('.font-mono').first().innerText();
   console.log('  short code       :', shortCode.trim());
   expect(shortCode.trim()).toMatch(/^J[0-9]{4}$/);
@@ -79,7 +79,7 @@ test('full poster journey against the real backend', async ({ page }) => {
   // filter to what is actually visible rather than assuming a viewport —
   // otherwise this assertion passes on desktop and fails on a phone.
   await expect(page.getByText('Weekend waiter').filter({ visible: true })).toBeVisible();
-  await expect(page.getByText('GHS 80.50/shift').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('GHS 80.50 / shift').filter({ visible: true })).toBeVisible();
   console.log('  list shows it    : yes');
 
   expect(errors).toEqual([]);

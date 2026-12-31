@@ -1,52 +1,36 @@
 /**
- * Status badge. Always renders an **icon and text**, never colour alone
+ * Status chip: a soft tint with an **icon and words**, never colour alone
  * (accessibility-check skill): a poster reading this outdoors on a cheap screen,
- * or a colour-blind admin, must get the same information.
+ * or a colour-blind admin, must get the same information. Each tone has an icon
+ * of its own shape for the same reason.
  *
- * Icons are inline SVG. No icon font — that would be a font file the user pays
+ * Icons are inline SVG. No icon font: that would be a font file the user pays
  * data for (rules/web.md).
  */
 
+/** `warn` is anything pending: it needs someone, or is waiting to be sent or checked. */
 export type BadgeTone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral';
 
-// Status chip: status colour text + icon + words, on surface (design-system.md).
 const TONE: Record<BadgeTone, string> = {
-  ok: 'text-ok',
-  warn: 'text-pending',
-  danger: 'text-danger',
-  info: 'text-info',
-  neutral: 'text-muted',
+  ok: 'bg-ok-soft text-ok',
+  warn: 'bg-pending-soft text-pending',
+  danger: 'bg-danger-soft text-danger',
+  info: 'bg-info-soft text-info',
+  neutral: 'bg-line text-ink',
 };
 
-function Icon({ tone }: { tone: BadgeTone }) {
-  const common = { width: 14, height: 14, viewBox: '0 0 16 16', 'aria-hidden': true } as const;
-  switch (tone) {
-    case 'ok':
-      return (
-        <svg {...common} fill="currentColor">
-          <path d="M6.2 11.8 2.9 8.5l1.1-1.1 2.2 2.2 5-5 1.1 1.1z" />
-        </svg>
-      );
-    case 'warn':
-      return (
-        <svg {...common} fill="currentColor">
-          <path d="M8 1.5 15 14H1zM7.3 6v4h1.4V6zm0 5v1.4h1.4V11z" />
-        </svg>
-      );
-    case 'danger':
-      return (
-        <svg {...common} fill="currentColor">
-          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.7 3h1.4v5H7.3zm0 6h1.4v1.5H7.3z" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...common} fill="currentColor">
-          <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.7 3h1.4v1.5H7.3zm0 3h1.4v5H7.3z" />
-        </svg>
-      );
-  }
-}
+const ICON: Record<BadgeTone, string> = {
+  // Tick in a disc
+  ok: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-1.1 10.2L3.9 8.2l1-1 2 2 4.2-4.2 1 1z',
+  // Clock
+  warn: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.75 2.9h1.5v3.8l2.6 1.55-.75 1.25-3.35-2z',
+  // Exclamation mark in a triangle
+  danger: 'M8 1.5 15.2 14H.8zM7.3 6v4h1.4V6zm0 5v1.4h1.4V11z',
+  // Letter i in a disc
+  info: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m-.75 3h1.5v1.6h-1.5zm0 3h1.5v5h-1.5z',
+  // Ring
+  neutral: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1m0 1.7a5.3 5.3 0 1 1 0 10.6A5.3 5.3 0 0 1 8 2.7',
+};
 
 export function Badge({
   tone = 'neutral',
@@ -60,9 +44,19 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ring-charcoal ${TONE[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[0.8125rem] font-semibold leading-tight ${TONE[tone]}`}
     >
-      <Icon tone={tone} />
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        fill="currentColor"
+        fillRule="evenodd"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d={ICON[tone]} />
+      </svg>
       <span aria-hidden={srText ? true : undefined}>{children}</span>
       {srText ? <span className="sr-only">{srText}</span> : null}
     </span>

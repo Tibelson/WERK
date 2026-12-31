@@ -4,6 +4,14 @@ import { useActionState, useState, useTransition } from 'react';
 import type { Verification } from '@/lib/api/client';
 import { decideVerification, getIdImageUrl, type DecisionState } from './actions';
 import { Badge } from '@/components/ui/Badge';
+import { Icon } from '@/components/ui/Icon';
+import { formatStamp } from '@/lib/when';
+
+const ID_TYPE: Record<Verification['id_type'], string> = {
+  ghana_card: 'Ghana Card',
+  voter: 'Voter ID',
+  passport: 'Passport',
+};
 
 /**
  * One ID submission in the admin queue.
@@ -22,66 +30,55 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
   const [image, setImage] = useState<{ url?: string; error?: string } | null>(null);
   const [loadingImage, startLoadImage] = useTransition();
 
+  const idType = ID_TYPE[item.id_type] ?? item.id_type;
   const decided = item.status !== 'pending' || !!state.ok;
 
   return (
-    <li className="card mb-3 p-4">
+    <li className="card p-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="font-medium text-paper">
-            {item.id_type.replace('_', ' ')}
-            <span className="ml-2 font-mono text-xs font-normal text-muted">
-              {item.user_id.slice(0, 8)}
-            </span>
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            Submitted{' '}
-            {new Intl.DateTimeFormat('en-GB', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: 'Africa/Accra',
-            }).format(new Date(item.created_at))}
-          </p>
-          <p className="mt-1">
-            {item.status === 'approved' ? (
-              <Badge tone="ok" srText="Approved">
-                Approved
-              </Badge>
-            ) : item.status === 'rejected' ? (
-              <Badge tone="danger" srText="Rejected">
-                Rejected
-              </Badge>
-            ) : (
-              <Badge tone="warn" srText="Awaiting review">
-                Pending
-              </Badge>
-            )}
-          </p>
-          {item.status === 'rejected' && item.reason ? (
-            <p className="mt-1 max-w-prose text-sm text-paper">
-              <span className="font-medium">Reason: </span>
-              {item.reason}
+        <div className="flex min-w-0 flex-[1_1_16rem] items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-[46px] shrink-0 place-items-center rounded-full bg-page"
+          >
+            <Icon name="id" size={23} />
+          </span>
+          <div className="min-w-0">
+            <p className="font-semibold leading-snug text-ink">{idType}</p>
+            <p className="mt-0.5 text-sm text-muted">
+              Person <span className="font-mono">{item.user_id.slice(0, 8)}</span>
             </p>
-          ) : null}
-          {item.status !== 'pending' && item.reviewed_at ? (
-            <p className="mt-1 text-xs text-muted">
-              Reviewed{' '}
-              {new Intl.DateTimeFormat('en-GB', {
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-                timeZone: 'Africa/Accra',
-              }).format(new Date(item.reviewed_at))}
+            <p className="text-sm text-muted">Submitted {formatStamp(item.created_at)}</p>
+            {item.status !== 'pending' && item.reviewed_at ? (
+              <p className="text-sm text-muted">Reviewed {formatStamp(item.reviewed_at)}</p>
+            ) : null}
+            <p className="mt-2">
+              {item.status === 'approved' ? (
+                <Badge tone="ok" srText="Approved">
+                  Approved
+                </Badge>
+              ) : item.status === 'rejected' ? (
+                <Badge tone="danger" srText="Rejected">
+                  Rejected
+                </Badge>
+              ) : (
+                <Badge tone="warn" srText="Awaiting review">
+                  Pending
+                </Badge>
+              )}
             </p>
-          ) : null}
-          {/* The raw ID number is never returned by the API — only a hash is
-              stored — so there is nothing to display here, by design. */}
+            {item.status === 'rejected' && item.reason ? (
+              <p className="mt-2 max-w-prose wrap-anywhere text-sm text-ink">
+                <span className="font-semibold">Reason: </span>
+                {item.reason}
+              </p>
+            ) : null}
+            {/* The raw ID number is never returned by the API — only a hash is
+                stored — so there is nothing to display here, by design. */}
+          </div>
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
           {item.has_image ? (
             <button
               type="button"
@@ -92,7 +89,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
                   setImage(res.url ? { url: res.url } : { error: res.error });
                 })
               }
-              className="btn-secondary text-sm"
+              className="btn-secondary w-full sm:w-auto"
             >
               {loadingImage ? 'Opening…' : image?.url ? 'Reload ID photo' : 'View ID photo'}
             </button>
@@ -101,15 +98,11 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
           )}
 
           {!decided ? (
-            <div className="flex gap-2">
-              <form action={action}>
+            <>
+              <form action={action} className="flex-1">
                 <input type="hidden" name="verification_id" value={item.id} />
                 <input type="hidden" name="decision" value="approve" />
-                <button
-                  type="submit"
-                  disabled={pending}
-                  className="btn-primary min-h-11 w-auto px-4 py-2 text-sm"
-                >
+                <button type="submit" disabled={pending} className="btn-primary">
                   Approve
                 </button>
               </form>
@@ -117,23 +110,23 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
                 type="button"
                 onClick={() => setShowReject((v) => !v)}
                 aria-expanded={showReject}
-                className="btn-danger text-sm"
+                className="btn-danger flex-1"
               >
                 Reject…
               </button>
-            </div>
+            </>
           ) : null}
         </div>
       </div>
 
       {showReject && !decided ? (
-        <form action={action} className="mt-3 rounded-[14px] bg-charcoal p-3">
+        <form action={action} className="mt-4 rounded-sheet border border-line bg-page p-4">
           <input type="hidden" name="verification_id" value={item.id} />
           <input type="hidden" name="decision" value="reject" />
-          <label htmlFor={`reason-${item.id}`} className="block text-sm font-medium text-paper">
+          <label htmlFor={`reason-${item.id}`} className="block text-sm font-medium text-ink">
             Why is this being rejected?
           </label>
-          <p id={`reason-hint-${item.id}`} className="mb-1 text-xs text-muted">
+          <p id={`reason-hint-${item.id}`} className="mb-2 mt-0.5 text-sm text-muted">
             The person sees this, so say what they need to fix.
           </p>
           <input
@@ -142,12 +135,12 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
             required
             aria-describedby={`reason-hint-${item.id}`}
             placeholder="Photo is too blurry to read the card number"
-            className="field text-sm"
+            className="field"
           />
           <button
             type="submit"
             disabled={pending}
-            className="btn-danger-fill mt-2 text-sm"
+            className="btn-danger-fill mt-3 w-full sm:w-auto"
           >
             {pending ? 'Recording…' : 'Confirm rejection'}
           </button>
@@ -155,7 +148,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
       ) : null}
 
       {image?.url ? (
-        <figure className="mt-3">
+        <figure className="mt-4">
           {/* Plain <img> on purpose. next/image would proxy this through the
               optimiser and cache the result — but this is a short-lived signed
               URL for an ID document: caching it outlives the signature and
@@ -164,17 +157,17 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={image.url}
-            alt={`Submitted ${item.id_type.replace('_', ' ')} for review`}
-            className="max-h-80 rounded-[14px] border border-charcoal"
+            alt={`Submitted ${idType} for review`}
+            className="max-h-80 max-w-full rounded-input border border-line"
           />
-          <figcaption className="mt-1 text-xs text-muted">
+          <figcaption className="mt-2 text-sm text-muted">
             This link expires shortly and is not cached. Viewing it is recorded in the audit log.
           </figcaption>
         </figure>
       ) : null}
 
       {image?.error ? (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-3 text-sm font-medium text-danger">
           {image.error}
         </p>
       ) : null}
@@ -182,7 +175,7 @@ export function VerificationRow({ item: initial }: { item: Verification }) {
       {state.error || state.ok ? (
         <p
           role={state.error ? 'alert' : 'status'}
-          className={`mt-2 text-sm ${state.error ? 'text-danger' : 'text-ok'}`}
+          className={`mt-3 text-sm font-medium ${state.error ? 'text-danger' : 'text-ok'}`}
         >
           {state.error ?? state.ok}
         </p>

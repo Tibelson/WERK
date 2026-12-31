@@ -9,18 +9,20 @@ export const metadata = { title: 'Offline — WERK' };
  */
 export default function OfflinePage() {
   return (
-    <main id="main" className="mx-auto max-w-sm px-4 py-12">
-      <BrandLockup />
-      <h1 className="display mt-8 text-2xl">You&rsquo;re offline.</h1>
-      <p className="mt-2 text-sm text-paper">Your draft is saved on this device.</p>
-      <p className="mt-2 text-sm text-muted">
-        When you are back online, open <strong className="text-paper">Post a job</strong> and it
-        will be there. Nothing was posted yet.
-      </p>
+    <main id="main" className="mx-auto max-w-sm px-4 py-6 sm:py-12">
+      <BrandLockup as="p" />
+      <h1 className="display mt-6 text-2xl">You&rsquo;re offline.</h1>
+      <div className="card mt-4 p-4 text-sm">
+        <p className="font-semibold text-ink">Your draft is saved on this device.</p>
+        <p className="mt-1.5 text-muted">
+          When you are back online, open <strong className="text-ink">Post a job</strong> and it
+          will be there. Nothing was posted yet.
+        </p>
+      </div>
       {/* A full page load on purpose: a client-side navigation would only fetch
           data, and the service worker needs a real navigation to try again. */}
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/jobs/new" className="btn-primary mt-6 text-sm">
+      <a href="/jobs/new" className="btn-primary mt-5 min-h-[52px] sm:w-full">
         Try again
       </a>
     </main>

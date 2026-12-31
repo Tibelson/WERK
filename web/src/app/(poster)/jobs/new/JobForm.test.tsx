@@ -43,3 +43,19 @@ describe('JobForm offline draft', () => {
     );
   });
 });
+
+describe('JobForm layout', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('groups the fields under What, Where and When & pay', () => {
+    render(<JobForm />);
+    for (const name of ['What', 'Where', 'When & pay']) {
+      expect(screen.getByRole('group', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('asks for the kind of work and still sends it as category', () => {
+    render(<JobForm />);
+    expect(screen.getByLabelText('Kind of work')).toHaveAttribute('name', 'category');
+  });
+});

@@ -48,7 +48,7 @@ test.describe('poster flow', () => {
       .or(page.getByRole('listitem'))
       .filter({ hasText: 'Weekend waiter', visible: true })
       .first();
-    await expect(row).toContainText('GHS 80.00/shift');
+    await expect(row).toContainText('GHS 80.00 / shift');
     await expect(row).toContainText('Adum');
     await expect(row).toContainText('3 left');
 
@@ -64,7 +64,7 @@ test.describe('poster flow', () => {
     await page.getByRole('button', { name: /post this job/i }).click();
 
     await expect(page.getByText('Give the job a short title.')).toBeVisible();
-    await expect(page.getByText('Choose a category.')).toBeVisible();
+    await expect(page.getByText('Choose the kind of work.')).toBeVisible();
     await expect(page.getByText('Enter the pay, e.g. 80 or 80.50.')).toBeVisible();
     await expect(page.getByText('Where is the work?')).toBeVisible();
   });
@@ -74,7 +74,7 @@ test.describe('poster flow', () => {
     await page.goto('/jobs/new');
 
     await page.getByLabel('Job title').fill('Weekend waiter');
-    await page.getByLabel('Category').selectOption('hospitality');
+    await page.getByLabel('Kind of work').selectOption('hospitality');
     await page.getByLabel('Area').fill('Adum');
     await page.getByLabel('Starts').fill('2026-12-12T08:00');
     await page.getByLabel('Pay (GHS)').fill('eighty');
@@ -92,7 +92,7 @@ test.describe('poster flow', () => {
     await page.goto('/jobs/new');
 
     await page.getByLabel('Job title').fill('Weekend waiter');
-    await page.getByLabel('Category').selectOption('hospitality');
+    await page.getByLabel('Kind of work').selectOption('hospitality');
     await page.getByLabel('Area').fill('Adum');
     await page.getByLabel('Landmark (optional)').fill('Behind Adum post office');
     await page.getByLabel('Starts').fill('2026-12-12T08:00');
@@ -141,7 +141,8 @@ test.describe('poster flow', () => {
     await page.goto(`/agreements/${MOCK_UUID}`);
 
     await expect(page.getByRole('heading', { name: 'Weekend waiter', level: 1 })).toBeVisible();
-    await expect(page.getByText('GHS 80.00/shift')).toBeVisible();
+    // In the heading and again in the frozen terms.
+    await expect(page.getByText('GHS 80.00 / shift')).toHaveCount(2);
     await expect(page.getByText(/frozen when you accepted/i)).toBeVisible();
 
     // "Done" and "paid" are deliberately two separate actions.

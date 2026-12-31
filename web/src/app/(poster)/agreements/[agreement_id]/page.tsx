@@ -3,24 +3,22 @@ import { notFound } from 'next/navigation';
 import { messageForError, asApiError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
 import { Pay } from '@/components/Pay';
+import { BackLink } from '@/components/BackLink';
 import { Badge } from '@/components/ui/Badge';
+import { ContactCard } from '@/components/ui/ContactCard';
+import { Icon } from '@/components/ui/Icon';
 import { ErrorState } from '@/components/ui/States';
+import { StepTracker } from '@/components/ui/StepTracker';
+import { Timeline } from '@/components/ui/Timeline';
+import { DetailRow, TintCard } from '@/components/ui/TintCard';
 import { AgreementActions } from './AgreementActions';
 import { RatingForm } from './RatingForm';
 import { newIdempotencyKey } from '@/lib/idempotency';
+import { formatDuration } from '@/lib/duration';
+import { agreementStatus, agreementSteps, timeline } from '@/lib/progress';
+import { formatWhenLong } from '@/lib/when';
 
 export const dynamic = 'force-dynamic';
-
-function formatWhen(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Africa/Accra',
-  }).format(new Date(iso));
-}
 
 export default async function AgreementPage({
   params,
@@ -41,7 +39,7 @@ export default async function AgreementPage({
       <ErrorState
         message={messageForError(apiError?.code, 'Could not load this agreement.')}
         retry={
-          <Link href="/jobs" className="text-sm font-medium underline">
+          <Link href="/jobs" className="inline-flex min-h-11 items-center font-medium underline">
             Back to my jobs
           </Link>
         }
@@ -52,144 +50,105 @@ export default async function AgreementPage({
   const c = data.completion;
   const bothConfirmed = !!c?.is_complete;
   const blocked = !!c?.has_open_report;
+  const status = agreementStatus(data, 'poster');
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm">
-        <Link href="/jobs" className="text-copper underline-offset-2 hover:underline">
-          ← My jobs
-        </Link>
-      </nav>
+      <BackLink href="/jobs">My jobs</BackLink>
 
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="display text-2xl">{data.job_title ?? 'Agreement'}</h1>
-          <p className="mt-1 text-sm text-muted">
-            Agreed {formatWhen(data.accepted_at)}
-            {data.short_code ? (
-              <>
-                {' · '}
-                <span className="font-mono">{data.short_code}</span>
-              </>
-            ) : null}
-          </p>
+      <header>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {data.short_code ? (
+            <p className="leading-snug">
+              <span className="eyebrow block">Job code</span>{' '}
+              <span className="font-mono font-bold">{data.short_code}</span>
+            </p>
+          ) : null}
+          <Badge tone={status.tone}>{status.text}</Badge>
         </div>
-        {blocked ? (
-          <Badge tone="warn" srText="A problem has been reported and is under review">
-            Problem reported
-          </Badge>
-        ) : bothConfirmed ? (
-          <Badge tone="ok" srText="Both sides confirmed the work is done">
-            Completed
-          </Badge>
-        ) : (
-          <Badge tone="info" srText="Waiting for both sides to confirm">
-            In progress
-          </Badge>
-        )}
+        <h1 className="display mt-4 wrap-anywhere text-[1.75rem]">
+          {data.job_title ?? 'Agreement'}
+        </h1>
+        <p className="mt-1.5 text-xl">
+          <Pay pesewas={data.pay_amount_pesewas} unit={data.pay_unit} />
+        </p>
       </header>
 
-      {/* The frozen snapshot. These are the terms a dispute is settled on, so
-          they are presented as a record, not as editable fields. */}
-      <section aria-labelledby="terms-heading" className="mb-8">
-        <h2 id="terms-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-          Agreed terms
-        </h2>
-        <dl className="grid gap-x-8 gap-y-3 card p-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="font-medium text-muted">Pay</dt>
-            <dd className="mt-0.5">
-              <Pay pesewas={data.pay_amount_pesewas} unit={data.pay_unit} />
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium text-muted">Starts</dt>
-            <dd className="mt-0.5 text-paper">{formatWhen(data.starts_at)}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-muted">Where</dt>
-            <dd className="mt-0.5 text-paper">{data.location_text ?? '—'}</dd>
-          </div>
-          <div>
-            <dt className="font-medium text-muted">Worker contact</dt>
-            <dd className="mt-0.5 text-paper">
-              {data.contact_phone ? (
-                <a href={`tel:${data.contact_phone}`} className="text-copper underline">
-                  Call the worker
-                </a>
-              ) : (
-                '—'
-              )}
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-xs text-muted">
-          These terms were frozen when you accepted the worker. Editing the job later does not
-          change them.
-        </p>
-      </section>
+      <div className="my-7">
+        <StepTracker steps={agreementSteps(data, 'poster')} />
+        {blocked ? (
+          <p className="mt-5 flex items-start gap-2 text-sm font-medium text-pending">
+            <Icon name="report" size={18} className="mt-px" />
+            <span>On hold · a report is open. A WERK admin will review it.</span>
+          </p>
+        ) : null}
+      </div>
 
-      <section aria-labelledby="progress-heading" className="mb-8">
-        <h2 id="progress-heading" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
-          Progress
-        </h2>
-        <ul className="space-y-2 text-sm">
-          <ConfirmLine label="You confirmed the work is done" at={c?.poster_confirmed_at} />
-          <ConfirmLine label="Worker confirmed the work is done" at={c?.worker_confirmed_at} />
-          <ConfirmLine label="You marked the pay as sent" at={c?.poster_marked_paid_at} />
-          <ConfirmLine label="Worker confirmed they were paid" at={c?.worker_confirmed_paid_at} />
-        </ul>
-      </section>
-
-      <section aria-labelledby="actions-heading">
-        <h2 id="actions-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-          What now
-        </h2>
-        <AgreementActions
-          agreementId={agreement_id}
-          alreadyConfirmed={!!c?.poster_confirmed_at}
-          alreadyMarkedPaid={!!c?.poster_marked_paid_at}
-          blockedByReport={blocked}
-        />
-      </section>
-
-      {bothConfirmed ? (
-        <section aria-labelledby="rating-heading" className="mt-8">
-          <h2
-            id="rating-heading"
-            className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted"
+      <div className="grid items-start gap-8 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          {/* The frozen snapshot. These are the terms a dispute is settled on, so
+              they are presented as a record, not as editable fields. */}
+          <TintCard
+            id="terms-heading"
+            title="Agreed terms"
+            footer={
+              <p className="text-xs">
+                These terms were frozen when you accepted the worker. Editing the job later does
+                not change them.
+              </p>
+            }
           >
-            Rate the worker
-          </h2>
-          {data.can_rate ? (
-            // One key per page render = one per rating intent; retries reuse it.
-            <RatingForm agreementId={agreement_id} idempotencyKey={newIdempotencyKey()} />
-          ) : (
-            <p className="text-sm text-paper">
-              <span aria-hidden="true" className="text-ok">
-                ✓{' '}
-              </span>
-              You have rated this worker. Thank you.
-            </p>
-          )}
-        </section>
-      ) : null}
-    </>
-  );
-}
+            <DetailRow label="Pay">
+              <Pay pesewas={data.pay_amount_pesewas} unit={data.pay_unit} />
+            </DetailRow>
+            <DetailRow label="When">{formatWhenLong(data.starts_at)}</DetailRow>
+            {data.duration_minutes ? (
+              <DetailRow label="How long">{formatDuration(data.duration_minutes)}</DetailRow>
+            ) : null}
+            <DetailRow label="Where">{data.location_text ?? '—'}</DetailRow>
+            <DetailRow label="Agreed">{formatWhenLong(data.accepted_at)}</DetailRow>
+          </TintCard>
+          <ContactCard role="Worker" phone={data.contact_phone} />
+        </div>
 
-/** One confirmation line. Status is text + icon, never colour alone. */
-function ConfirmLine({ label, at }: { label: string; at?: string | null }) {
-  const done = !!at;
-  return (
-    <li className="flex items-start gap-2">
-      <span aria-hidden="true" className={done ? 'text-ok' : 'text-muted'}>
-        {done ? '✓' : '○'}
-      </span>
-      <span className={done ? 'text-paper' : 'text-muted'}>
-        {label}
-        <span className="sr-only">{done ? ' — done' : ' — not yet'}</span>
-      </span>
-    </li>
+        <div className="min-w-0 space-y-8">
+          <section aria-labelledby="activity-heading">
+            <h2 id="activity-heading" className="display mb-3 text-xl">
+              Activity
+            </h2>
+            <Timeline events={timeline(data, 'poster')} />
+          </section>
+
+          <section aria-labelledby="actions-heading">
+            <h2 id="actions-heading" className="display mb-3 text-xl">
+              What now
+            </h2>
+            <AgreementActions
+              agreementId={agreement_id}
+              alreadyConfirmed={!!c?.poster_confirmed_at}
+              alreadyMarkedPaid={!!c?.poster_marked_paid_at}
+              blockedByReport={blocked}
+            />
+          </section>
+
+          {bothConfirmed ? (
+            <section aria-labelledby="rating-heading">
+              <h2 id="rating-heading" className="display mb-3 text-xl">
+                Rate the worker
+              </h2>
+              {data.can_rate ? (
+                // One key per page render = one per rating intent; retries reuse it.
+                <RatingForm agreementId={agreement_id} idempotencyKey={newIdempotencyKey()} />
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-ink">
+                  <Icon name="tick" strokeWidth={2.5} className="text-ok" />
+                  You have rated this worker. Thank you.
+                </p>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </div>
+    </>
   );
 }

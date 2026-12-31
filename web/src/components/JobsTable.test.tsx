@@ -19,6 +19,10 @@ function job(over: Partial<JobCompact> = {}): JobCompact {
   };
 }
 
+/** The visible pay figure, whose amount and unit are styled apart. */
+const pay = (text: string) => (_: string, el: Element | null) =>
+  el?.getAttribute('aria-hidden') === 'true' && el.textContent === text;
+
 /**
  * Two views render: cards for phones, a table from `sm` up. Both are in the
  * DOM and CSS picks one, so each is asserted separately — and the last test
@@ -38,7 +42,7 @@ describe('JobsTable', () => {
 
   it('renders a real table with scoped headers so screen readers can navigate it', () => {
     render(<JobsTable jobs={[job()]} />);
-    for (const header of ['Job', 'Pay', 'Where', 'Starts', 'Slots']) {
+    for (const header of ['Job', 'Pay', 'When', 'Where', 'Places left']) {
       expect(table().getByRole('columnheader', { name: header })).toBeInTheDocument();
     }
     expect(table().getByRole('rowheader')).toHaveTextContent('Weekend waiter');
@@ -47,24 +51,24 @@ describe('JobsTable', () => {
   it('shows pay visually and spoken in both views', () => {
     render(<JobsTable jobs={[job({ pay_amount_pesewas: 8050, pay_unit: 'hour' })]} />);
     for (const view of [cards(), table()]) {
-      expect(view.getByText('GHS 80.50/hr')).toBeInTheDocument();
+      expect(view.getByText(pay('GHS 80.50 / hour'))).toBeInTheDocument();
       expect(view.getByText('80 Ghana cedis and 50 pesewas per hour')).toBeInTheDocument();
     }
   });
 
-  it('states remaining slots in words as well as the badge, not colour alone', () => {
+  it('states the places left in words as well as the badge, not colour alone', () => {
     render(<JobsTable jobs={[job({ slots_remaining: 1 })]} />);
     for (const view of [cards(), table()]) {
       expect(view.getByText('1 left')).toBeInTheDocument();
-      expect(view.getByText('1 slot still open')).toBeInTheDocument();
+      expect(view.getByText('1 place still open')).toBeInTheDocument();
     }
   });
 
-  it('says Filled when no slots remain', () => {
+  it('says Filled when no places remain', () => {
     render(<JobsTable jobs={[job({ slots_remaining: 0 })]} />);
     for (const view of [cards(), table()]) {
       expect(view.getByText('Filled')).toBeInTheDocument();
-      expect(view.getByText('All slots filled')).toBeInTheDocument();
+      expect(view.getByText('All places filled')).toBeInTheDocument();
     }
   });
 
@@ -91,8 +95,11 @@ describe('JobsTable', () => {
     render(<JobsTable jobs={[job()]} />);
     // Everything a poster checks at a glance must survive the narrow layout,
     // so the phone view never needs horizontal scrolling to be useful.
-    for (const fact of ['Weekend waiter', 'GHS 80.00/shift', 'J4821', '3 left']) {
+    for (const fact of ['Weekend waiter', pay('GHS 80.00 / shift'), 'J4821', '3 left']) {
       expect(cards().getByText(fact)).toBeInTheDocument();
+    }
+    for (const label of ['When', 'Where', 'Places left', 'Job code']) {
+      expect(cards().getByText(label)).toBeInTheDocument();
     }
     expect(cards().getByText(/Adum/)).toBeInTheDocument();
     expect(cards().getByText(/Sat 12 Dec/)).toBeInTheDocument();

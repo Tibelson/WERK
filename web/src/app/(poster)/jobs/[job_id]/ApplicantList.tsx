@@ -9,10 +9,13 @@ export function ApplicantList({
   jobId,
   initialItems,
   nextCursor,
+  isFull,
 }: {
   jobId: string;
   initialItems: Applicant[];
   nextCursor?: string | null;
+  /** Every place is taken, so the server would refuse another worker. */
+  isFull: boolean;
 }) {
   const list = usePagedList(
     initialItems,
@@ -22,9 +25,9 @@ export function ApplicantList({
   );
   return (
     <>
-      <ul>
+      <ul role="list" className="space-y-3">
         {list.items.map((a) => (
-          <ApplicantRow key={a.application_id} applicant={a} jobId={jobId} />
+          <ApplicantRow key={a.application_id} applicant={a} jobId={jobId} isFull={isFull} />
         ))}
       </ul>
       <LoadMore

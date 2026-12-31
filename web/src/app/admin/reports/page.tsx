@@ -1,10 +1,16 @@
 import { messageForError, asApiError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
 import { EmptyState, ErrorState } from '@/components/ui/States';
+import { FilterTabs } from '../FilterTabs';
 import { ReportList } from './ReportList';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Reports — WERK admin' };
+
+const TABS = [
+  { key: 'open', label: 'Open' },
+  { key: 'resolved', label: 'Resolved' },
+] as const;
 
 export default async function ReportsQueuePage({
   searchParams,
@@ -21,27 +27,12 @@ export default async function ReportsQueuePage({
 
   return (
     <>
-      <h1 className="display text-2xl">Reports</h1>
-      <p className="mb-4 mt-1 text-sm text-muted">
+      <h1 className="display text-[1.75rem]">Reports</h1>
+      <p className="mb-5 mt-1 max-w-prose text-sm text-muted">
         While a report is open, completion and payment are frozen for that agreement.
       </p>
 
-      <nav aria-label="Filter by status" className="mb-4 flex gap-1 border-b border-charcoal">
-        {(['open', 'resolved'] as const).map((s) => (
-          <a
-            key={s}
-            href={`/admin/reports?status=${s}`}
-            aria-current={status === s ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium capitalize ${
-              status === s
-                ? 'border-copper text-copper'
-                : 'border-transparent text-muted hover:text-paper'
-            }`}
-          >
-            {s}
-          </a>
-        ))}
-      </nav>
+      <FilterTabs path="/admin/reports" tabs={TABS} active={status} />
 
       {error || !data ? (
         <ErrorState

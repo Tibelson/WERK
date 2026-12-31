@@ -31,16 +31,12 @@ export function AgreementActions({
 
   if (blockedByReport) {
     return (
-      <div
+      <p
         role="status"
-        className="card border border-pending/40 px-4 py-3 text-sm text-pending"
+        className="rounded-card bg-pending-soft px-4 py-3.5 text-sm font-medium text-pending"
       >
-        <p className="font-medium">On hold</p>
-        <p className="mt-1">
-          A problem was reported on this job. Confirming and payment are paused until it has been
-          reviewed.
-        </p>
-      </div>
+        Confirming and payment are paused until the report has been reviewed.
+      </p>
     );
   }
 
@@ -50,12 +46,12 @@ export function AgreementActions({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-3">
-        <form action={doneAction}>
+        <form action={doneAction} className="w-full sm:w-auto">
           <input type="hidden" name="agreement_id" value={agreementId} />
           <button
             type="submit"
             disabled={donePending || alreadyConfirmed}
-            className="btn-primary text-sm"
+            className="btn-primary"
           >
             {alreadyConfirmed
               ? 'You confirmed the work'
@@ -65,12 +61,13 @@ export function AgreementActions({
           </button>
         </form>
 
-        <form action={paidAction}>
+        <form action={paidAction} className="w-full sm:w-auto">
           <input type="hidden" name="agreement_id" value={agreementId} />
           <button
             type="submit"
             disabled={paidPending || alreadyMarkedPaid}
-            className="btn-secondary text-sm"
+            // The ink button is the next thing to do: first the work, then the pay.
+            className={alreadyConfirmed ? 'btn-primary' : 'btn-secondary w-full sm:w-auto'}
           >
             {alreadyMarkedPaid
               ? 'You marked this paid'
@@ -84,13 +81,13 @@ export function AgreementActions({
       {message ? (
         <p
           role={isError ? 'alert' : 'status'}
-          className={`text-sm ${isError ? 'text-danger' : 'text-ok'}`}
+          className={`text-sm font-medium ${isError ? 'text-danger' : 'text-ok'}`}
         >
           {message}
         </p>
       ) : null}
 
-      <p className="text-xs text-muted">
+      <p className="text-sm text-muted">
         WERK keeps a record of the agreed pay. It does not hold or transfer money — pay the worker
         directly in cash or mobile money.
       </p>
