@@ -67,7 +67,7 @@ Agent mode
 ```
 
 ### Android-specific UI conventions
-- Material 3 components: `TopAppBar`, `NavigationBar`, `FilterChip`, `ExtendedFloatingActionButton` for "Post a job"
+- Material 3 components: `TopAppBar`, `WerkNavBar` (the floating pill bar), `FilterChip`, `ExtendedFloatingActionButton` for "Post a job"
 - Use the **system back gesture** properly (Compose `BackHandler` for multi-step forms)
 - Use `Snackbar` for sync results ("Application sent ✓")
 - Dynamic color is fine but **keep a fixed brand palette as fallback** for older devices

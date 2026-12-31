@@ -24,7 +24,7 @@ Read `.claude/rules/android.md` and `docs/android.md` §3 first. Screen list is 
 5. **Writes** go through the repository (Room + `OutboxOp` in one `withTransaction`) — see the `offline-operation` skill.
 
 ## Material 3 conventions
-- `TopAppBar`, `NavigationBar`, `FilterChip`, `ExtendedFloatingActionButton` for "Post a job".
+- `TopAppBar`, `WerkNavBar`, `FilterChip`, `ExtendedFloatingActionButton` for "Post a job".
 - Multi-step forms handle the system back gesture with `BackHandler` and save a draft after every step.
 - `Snackbar` for sync results ("Application sent ✓"), never a blocking dialog.
 - Dynamic color is allowed, but the fixed brand palette stays as the fallback.

@@ -1,6 +1,6 @@
 # WERK design system: one brand, three native apps
 
-The brand comes from `docs/themes.png`: **simple · modern · bold**. It is dark-first, with an ink background, charcoal surfaces, white type and **one copper accent**.
+Light and monochrome, on every platform: a white page, soft grey cards with a hairline, **one ink card and ink buttons**, and copper only as the brand's spark. It replaced the dark copper theme on 30 December 2026. The mark and wordmark still come from `docs/themes.png`.
 
 The values live in one file, [`design/tokens.json`](../design/tokens.json). Every platform copies them into its own theme. When a value changes, change it there first, then in the three theme files below.
 
@@ -8,47 +8,60 @@ The values live in one file, [`design/tokens.json`](../design/tokens.json). Ever
 
 **The same on iOS, Android and web.** Someone who switches between them should feel it is one product:
 
-- **Colours:** ink background, surface cards, copper accent. Status colours always come with an icon and words.
-- **Brand:** the W mark, the **WER**K wordmark with a copper K (always real text), and the WORK • EARN • GROW tagline.
-- **Primary action:** a full-width copper pill with dark text. White text on copper fails contrast, at about 2.9:1. When disabled it is faded copper with muted text, because dark text on faded copper is only about 1.5:1.
-- **Money:** `GHS 80.00 / shift` in copper, from integer pesewas.
-- **Words:** the same labels on every platform. These include "Waiting to send", "Confirm job done", "Report a problem" and the job code.
-- **Icon:** the W mark on ink.
-- **Theme:** dark only.
+- **Colours:** the tokens below. Status always comes with an icon and words.
+- **Brand:** the W mark, the **WER**K wordmark with a copper K (always real text), and the WORK • EARN • GROW tagline. The mark is silver, so it only ever sits on ink: the launch moment, the sign-in card, the app icon.
+- **Primary action:** one ink button per screen, with white text.
+- **Money:** `GHS 80.00 / shift`, bold ink with the unit in grey, from integer pesewas.
+- **Progress:** the step tracker (Accepted, Work done, Paid), the status chip and the timeline. The rules are in [Progress and status](#progress-and-status).
+- **Words:** the same labels on every platform. These include "Waiting to send", "Confirm job done", "Report a problem", "Kind of work" and the job code.
 
 **Native on each platform.** This follows `apple.md` §3 and `android.md` §3: the brand is shared, the controls are not.
 
 | | iOS | Android | Web |
 |---|---|---|---|
-| Navigation | Tab bar, large titles, swipe back | Material 3 bottom navigation bar, top app bar, system back | Header nav (desktop), bottom-friendly layout on phones |
-| Components | SwiftUI `Form`, `.searchable`, sheets | Material 3 components themed with the brand colours | Semantic HTML + Tailwind |
-| Display type | SF Pro Expanded, heavy | Roboto Black, slight tracking | system-ui 800, `font-stretch: expanded` |
+| Navigation | One floating pill bar over `TabPages`, large titles, swipe back | Floating pill bar, top app bar, system back | Floating pill nav |
+| Components | Cards on a scrolling page; SwiftUI `Form` in sheets | Material 3 components themed with the tokens | Semantic HTML + Tailwind |
+| Type | SF Pro (Dynamic Type); Expanded only for the wordmark | Roboto (sp) | system-ui (rem) |
 | Theme file | `ios/Werk/Core/DesignSystem/Theme.swift` | `android/app/src/main/java/com/werk/core/ui/theme/Theme.kt` + `res/values/` | `web/src/app/globals.css` (`@theme`) |
 
 ## Tokens
 
 | Token | Value | Use |
 |---|---|---|
-| ink | `#060708` | Page background |
-| surface | `#181919` | Cards, rows, inputs |
-| charcoal | `#292A2C` | Borders, separators, raised surfaces |
-| paper | `#E9E9E9` | Text and icons |
-| muted | `#A3A3A6` | Secondary text |
-| copper | `#D5854D` | The one accent: actions, links, selection, money |
-| onCopper | `#060708` | Text on copper |
-| fieldOutline | `#66676B` | Text-field and unselected-control borders (3:1 needed; charcoal is only for dividers) |
-| ok / pending / danger / info | `#5FCB8A` / `#F5C451` / `#F2777A` / `#7AB3F0` | Status, with icon and words |
+| ink | `#0B0B0C` | Text, the main button, the hero card, finished steps |
+| onInk / mutedOnInk | `#FFFFFF` / `#B4B6BC` | Text on ink |
+| page | `#FFFFFF` | Page background |
+| card | `#F5F5F6` | Cards; the page behind forms |
+| tint | `#EDF1FB` | Frame around details, contact card, icon discs |
+| line / track | `#E3E4E8` / `#C9CBD1` | Hairlines / steps still to come |
+| field | `#85888F` | Outlines of inputs and unselected radios (3:1, WCAG 1.4.11) |
+| muted | `#5C5F67` | Secondary text |
+| copper | `#D5854D` | The K, the unread dot, rating stars |
+| ok / pending / danger / info | `#11693B` / `#855200` / `#B9271B` / `#1C5BBB` | Status text, each on its own soft fill, with an icon and words |
 
-**Contrast:**
-- copper on ink ≈ 7:1, and copper on surface ≈ 5:1;
-- paper on ink is above 15:1;
-- every status colour is at least 7:1 on ink.
+Every text pair is at least 4.5:1 (WCAG AA). On iPhone, `PaletteContrastTests` fails if one drops under that.
 
-All meet WCAG AA for normal text.
+## Progress and status
+
+Each platform works these out in one place (`JobProgress` on iOS and Android, `lib/progress.ts` on the web), so Home, the lists and the agreement never disagree.
+
+- The tracker has exactly one current step: the first that isn't finished. Only finished steps have a bold title. The line under the current step says who it waits for.
+- The agreement's chip, first match wins:
+
+| When | Worker sees | Poster sees |
+|---|---|---|
+| A report is open | On hold | On hold |
+| An action is still on the phone (apps) | Waiting to send | Waiting to send |
+| Done, worker confirmed the payment | Completed | Completed |
+| Done, poster marked it paid | Confirm you were paid | Marked paid |
+| Done, not marked paid | Awaiting payment | Mark as paid |
+| Only this side confirmed | Waiting for poster | Waiting for worker |
+| The other side confirmed, or the time is over | Confirm it's done | Confirm it's done |
+| Before the start / after it | Upcoming / In progress | Upcoming / In progress |
 
 ## Rules
 
-1. **One copper thing per screen.** Copper marks the main action or the money. If everything is copper, nothing is.
+1. **One ink action per screen.** Copper is never text and never a button: on white it is only about 2.9:1.
 2. **Text is text.** The wordmark and tagline are never images, so they scale, translate and read aloud (accessibility-check skill).
 3. **System fonts only.** A downloaded font is data the user pays for (`architecture.md` §1).
 4. **Status is never colour alone.** Use the colour, an icon and words: "✓ Accepted", "⏳ Waiting to send".
