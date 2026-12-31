@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,21 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.werk.R
 import com.werk.core.ui.theme.WerkColors
-import com.werk.core.database.AppStatus
-
-/** Application status as icon + words (accessibility-check: never colour alone). */
-@Composable
-fun ApplicationStatusLabel(status: String, modifier: Modifier = Modifier) {
-    val (icon, text, color) = when (status) {
-        AppStatus.PENDING_SYNC -> Triple(Icons.Filled.Refresh, R.string.status_pending_sync, WerkColors.pending)
-        AppStatus.ACCEPTED -> Triple(Icons.Filled.CheckCircle, R.string.status_accepted, WerkColors.ok)
-        AppStatus.REJECTED -> Triple(Icons.Filled.Close, R.string.status_rejected, MaterialTheme.colorScheme.onSurfaceVariant)
-        AppStatus.WITHDRAWN -> Triple(Icons.Filled.Close, R.string.status_withdrawn, MaterialTheme.colorScheme.onSurfaceVariant)
-        AppStatus.FAILED -> Triple(Icons.Filled.Warning, R.string.status_failed, WerkColors.danger)
-        else -> Triple(Icons.Filled.Info, R.string.status_pending, WerkColors.info)
-    }
-    StatusLine(icon, stringResource(text), color, modifier)
-}
 
 @Composable
 fun StatusLine(icon: ImageVector, text: String, color: Color, modifier: Modifier = Modifier) {

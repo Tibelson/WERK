@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- design/tokens.json; Compose colours live in core/ui/theme/Theme.kt. -->
-    <color name="ink">#060708</color>
+    <color name="ink">#0B0B0C</color>
+    <color name="page">#FFFFFF</color>
 </resources>

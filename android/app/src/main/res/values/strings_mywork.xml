@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- My work, called Agreements for a poster (feature/mywork) -->
+    <string name="mywork_job_code">Job code</string>
+    <string name="mywork_directions">Directions</string>
+    <string name="mywork_empty_applied_title">No applications yet</string>
+    <string name="mywork_empty_applied">Jobs you apply for show up here.</string>
+    <string name="mywork_empty_upcoming_title">Nothing upcoming</string>
+    <string name="mywork_empty_upcoming">When a poster accepts you, the job shows up here.</string>
+    <string name="mywork_empty_completed_title">No completed jobs</string>
+    <string name="mywork_empty_completed">Jobs both sides confirmed as done show up here.</string>
+    <string name="mywork_load_failed_title">Can\'t load your work</string>
+    <string name="mywork_load_failed">Connect to the internet and try again.</string>
+    <string name="mywork_rate_hint">Tap a star</string>
+</resources>

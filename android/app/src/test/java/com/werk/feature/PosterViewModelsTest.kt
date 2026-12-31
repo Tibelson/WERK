@@ -10,6 +10,7 @@ import com.werk.core.database.JobEntity
 import com.werk.core.database.PosterJobRow
 import com.werk.core.network.ApiException
 import com.werk.core.network.JobCreateDto
+import com.werk.core.ui.StatusTone
 import com.werk.feature.applicants.ApplicantsViewModel
 import com.werk.feature.post.Field
 import com.werk.feature.post.MyJobsViewModel
@@ -17,6 +18,7 @@ import com.werk.feature.post.PostJobViewModel
 import com.werk.feature.post.STEP_REVIEW
 import com.werk.feature.post.STEP_WHEN
 import com.werk.feature.post.STEP_WHERE
+import com.werk.feature.post.posterStatus
 import com.werk.feature.post.toCreate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -192,5 +195,68 @@ class PosterViewModelsTest {
         assertTrue(vm.state.value.canAccept)
         repo.jobs.value = listOf(job.copy(slotsRemaining = 0))
         assertFalse(vm.state.value.canAccept)
+    }
+
+    @Test fun `my jobs - failing to load is not the same as having none`() = runTest {
+        val repo = FakePoster().apply { refreshError = IOException() }
+        val clock = MutableStateFlow(Instant.parse("2026-12-07T10:00:00Z").toEpochMilli())
+        val vm = MyJobsViewModel(repo, MutableStateFlow(true), MutableStateFlow(null), clock)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        assertTrue(vm.state.value.loadFailed)
+        assertFalse(vm.state.value.isEmpty)
+        assertEquals(Instant.parse("2026-12-07T10:00:00Z"), vm.state.value.now)
+
+        repo.refreshError = null
+        vm.refresh()
+        assertFalse(vm.state.value.loadFailed)
+        assertTrue(vm.state.value.isEmpty)
+
+        repo.jobs.value = listOf(job)
+        assertFalse(vm.state.value.isEmpty)
+    }
+
+    @Test fun `an open job reads as ended once its time is over`() {
+        val before = Instant.parse("2026-12-12T07:00:00Z")
+        val after = Instant.parse("2026-12-12T17:00:00Z")
+        val eightHours = job.copy(durationMinutes = 480)
+        assertEquals(R.string.job_status_open, posterStatus(eightHours, before).text)
+        assertEquals(R.string.poster_job_ended, posterStatus(eightHours, after).text)
+        assertEquals(StatusTone.Neutral, posterStatus(eightHours, after).tone)
+        assertEquals(R.string.job_status_filled, posterStatus(eightHours.copy(status = "filled"), before).text)
+        assertEquals(R.string.job_status_in_progress, posterStatus(eightHours.copy(status = "in_progress"), before).text)
+        assertEquals(R.string.job_status_completed, posterStatus(eightHours.copy(status = "completed"), after).text)
+        assertEquals(R.string.job_status_cancelled, posterStatus(eightHours.copy(status = "cancelled"), before).text)
+    }
+
+    @Test fun `an error belongs to the applicant it is about`() = runTest {
+        val repo = FakePoster().apply {
+            jobs.value = listOf(job)
+            applicants.value = listOf(applicant("a1"), applicant("a2"))
+            acceptErrors += IOException("timeout")
+        }
+        val vm = ApplicantsViewModel("j1", repo, MutableStateFlow(true))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+
+        vm.accept("a2")
+        assertEquals("a2", vm.state.value.errorId)
+        vm.accept("a2")
+        assertNull(vm.state.value.error)
+        assertNull(vm.state.value.errorId)
+
+        repo.refreshError = IOException()
+        vm.refresh()
+        assertEquals(R.string.error_network, vm.state.value.error)
+        assertNull(vm.state.value.errorId)
+    }
+
+    @Test fun `a job is full only once it has loaded with no places left`() = runTest {
+        val repo = FakePoster()
+        val vm = ApplicantsViewModel("j1", repo, MutableStateFlow(true))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        assertFalse(vm.state.value.isFull)
+        repo.jobs.value = listOf(job)
+        assertFalse(vm.state.value.isFull)
+        repo.jobs.value = listOf(job.copy(slotsRemaining = 0))
+        assertTrue(vm.state.value.isFull)
     }
 }
