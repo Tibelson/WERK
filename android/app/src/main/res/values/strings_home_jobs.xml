@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: the ink card -->
+    <string name="home_amount_hidden">GHS ••••</string>
+    <string name="home_amount_hidden_cd">%1$s, amount hidden</string>
+    <string name="home_amount_cd">%1$s, %2$d Ghana cedis %3$d pesewas</string>
+    <string name="home_amount_whole_cd">%1$s, %2$d Ghana cedis</string>
+    <string name="home_show_amount">Show amount</string>
+    <string name="home_hide_amount">Hide amount</string>
+    <string name="home_not_updated">Not updated yet</string>
+    <plurals name="home_earned_note">
+        <item quantity="one">Agreed pay from %1$d job you confirmed as paid</item>
+        <item quantity="other">Agreed pay from %1$d jobs you confirmed as paid</item>
+    </plurals>
+    <plurals name="home_paid_out_note">
+        <item quantity="one">Agreed pay from %1$d job you marked as paid</item>
+        <item quantity="other">Agreed pay from %1$d jobs you marked as paid</item>
+    </plurals>
+    <plurals name="home_unknown_note">
+        <item quantity="one">%1$d hourly job has no planned length, so it isn\'t counted</item>
+        <item quantity="other">%1$d hourly jobs have no planned length, so they aren\'t counted</item>
+    </plurals>
+
+    <!-- Home: the sections -->
+    <string name="home_worker_name">Worker: %1$s</string>
+    <string name="home_no_new_jobs">No new jobs right now</string>
+
+    <!-- Jobs, and the job card Home shares with it -->
+    <string name="jobs_code">Job code</string>
+    <string name="jobs_places_left">Places left</string>
+    <string name="jobs_places_of">%1$d of %2$d</string>
+    <string name="jobs_none_title">No open jobs right now</string>
+    <string name="jobs_none_message">Pull down or tap refresh to check again.</string>
+    <string name="jobs_load_failed">Can\'t load jobs</string>
+    <string name="jobs_ended">Ended</string>
+    <string name="jobs_closed">Closed</string>
+
+    <!-- Job detail -->
+    <string name="jobs_details">Job details</string>
+    <string name="jobs_how_long">How long</string>
+    <string name="jobs_posted_by">Posted by</string>
+    <plurals name="jobs_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="jobs_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+</resources>

@@ -105,7 +105,7 @@ flowchart LR
 - **Two native apps, not one cross-platform app** ([ADR-007](adr/adr-007-mobile-clients.md)). Android stays tiny for cheap phones (about 2 MB) and iOS feels like iOS.
 - **The web app** ([ADR-006](adr/adr-006-web-client.md)) calls the API from its server, keeps first-load JavaScript well under 200 KB, and installs as a light offline web app.
 - **Sign-in** ([ADR-002](adr/adr-002-authentication.md)) uses a phone number and SMS code. Short-lived tokens are refreshed in the background.
-- **One brand** on every screen ([design-system.md](design-system.md)): dark ink background, a copper accent, the W mark and the WERK wordmark. Controls stay native to each platform.
+- **One brand** on every screen ([design-system.md](design-system.md)): the W mark, the WERK wordmark and a copper spark, on a light page. Controls stay native to each platform.
 
 ## 6. Running it
 

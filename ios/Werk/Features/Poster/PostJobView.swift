@@ -1,9 +1,9 @@
 import SwiftData
 import SwiftUI
 
-/// Post a Job: Form sections What · Where · When & Pay · Workers. The form
-/// edits a `JobDraft` row, saved on every change; posting needs a connection
-/// (the contract has no offline op for it), and the draft waits until then.
+/// Post a job: What · Where · When · Pay · Workers. The form edits a
+/// `JobDraft` row, saved on every change; posting needs a connection (the
+/// contract has no offline op for it), and the draft waits until then.
 struct PostJobView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -12,31 +12,35 @@ struct PostJobView: View {
     @State private var isPosting = false
     @State private var error: String?
     @State private var posted = 0
+    /// Shows the new job in My Jobs. Passed in: a sheet doesn't get the router.
+    let onPosted: () -> Void
 
     var body: some View {
         NavigationStack {
             Group {
                 if let draft = drafts.first {
-                    PostJobForm(draft: draft, error: error)
+                    let problems = PostJobRules.problems(draft)
+                    PostJobForm(draft: draft, problems: problems)
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            WerkBottomBar(error: problems.isEmpty ? error : nil, hint: problems.first) {
+                                Button { Task { await post() } } label: {
+                                    if isPosting { ProgressView() } else { Text("Post job") }
+                                }
+                                .buttonStyle(.werkPrimary)
+                                .disabled(isPosting || !problems.isEmpty)
+                                .accessibilityLabel("Post job")
+                            }
+                        }
                 } else {
                     ProgressView()
                 }
             }
-            .werkBackground()
-            .navigationTitle("Post a Job")
+            .navigationTitle("Post a job")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.success, trigger: posted)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if isPosting {
-                        ProgressView()
-                    } else {
-                        Button("Post") { Task { await post() } }
-                            .disabled(drafts.first.map { !PostJobRules.problems($0).isEmpty } ?? true)
-                    }
                 }
             }
             .onAppear(perform: ensureDraft)
@@ -54,7 +58,8 @@ struct PostJobView: View {
     }
 
     private func post() async {
-        guard let draft = drafts.first, let request = PostJobRules.request(from: draft) else { return }
+        // Posting carries no idempotency key, so a second tap must not send twice.
+        guard !isPosting, let draft = drafts.first, let request = PostJobRules.request(from: draft) else { return }
         isPosting = true
         defer { isPosting = false }
         do {
@@ -63,6 +68,7 @@ struct PostJobView: View {
             try? context.save()
             posted += 1
             dismiss()
+            onPosted()
         } catch {
             self.error = PostJobRules.message(for: error)
         }
@@ -71,48 +77,53 @@ struct PostJobView: View {
 
 private struct PostJobForm: View {
     @Bindable var draft: JobDraft
-    let error: String?
+    let problems: [String]
 
     var body: some View {
-        let problems = PostJobRules.problems(draft)
         Form {
             Section("What") {
-                TextField("Title, e.g. Weekend waiter", text: $draft.title)
-                Picker("Category", selection: $draft.category) {
-                    ForEach(JobCategory.allCases) { Text($0.label).tag($0.rawValue) }
+                field("Title, e.g. Weekend waiter", text: $draft.title)
+                VStack(alignment: .leading, spacing: 10) {
+                    caption("Kind of work")
+                    CategoryPills(selection: $draft.category)
                 }
-                TextField("What the worker will do (optional)", text: $draft.jobDescription, axis: .vertical)
+                .padding(.vertical, 4)
+                field("What the worker will do (optional)", text: $draft.jobDescription, axis: .vertical)
                     .lineLimit(2...6)
             }
             Section {
-                TextField("Area, e.g. Adum", text: $draft.area)
+                field("Area, e.g. Adum", text: $draft.area)
                     .textContentType(.addressCity)
-                TextField("Landmark, e.g. behind the post office", text: $draft.landmark)
+                field("Landmark, e.g. behind the post office", text: $draft.landmark)
             } header: {
                 Text("Where")
             } footer: {
-                Text("Workers see the area. The landmark helps them find you.")
+                Text("Workers see the area. The landmark helps them find you.").foregroundStyle(Color.werkMuted)
             }
-            Section("When & Pay") {
+            Section("When") {
                 DatePicker("Starts", selection: $draft.startsAt, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                 Picker("How long", selection: $draft.durationMinutes) {
-                    ForEach([60, 120, 180, 240, 360, 480, 600], id: \.self) { minutes in
-                        Text(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours], width: .wide))).tag(minutes)
-                    }
+                    ForEach([60, 120, 180, 240, 360, 480, 600], id: \.self) { Text($0.asDuration).tag($0) }
                 }
-                HStack {
-                    Text("GHS")
-                    TextField("Pay, e.g. 80", text: $draft.payText)
+            }
+            Section("Pay") {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("GHS").accessibilityHidden(true)
+                    field("e.g. 80", text: $draft.payText)
                         .keyboardType(.decimalPad)
+                        .accessibilityLabel("Pay in Ghana cedis")
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Pay in Ghana cedis")
-                Picker("Paid per", selection: $draft.payUnitRaw) {
-                    ForEach(PayUnit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0.rawValue) }
+                .font(.title.bold())
+                .foregroundStyle(Color.werkInk)
+                .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 10) {
+                    caption("Paid per")
+                    SegmentPills(options: PayUnit.allCases.map { (value: $0.rawValue, title: $0.rawValue.capitalized) },
+                                 selection: $draft.payUnitRaw)
                 }
-                .pickerStyle(.segmented)
+                .padding(.vertical, 4)
                 if let pesewas = Money.pesewas(from: draft.payText), pesewas > 0 {
-                    LabeledContent("Workers see") {
+                    DetailRow(label: "Workers see") {
                         PayText(pesewas: pesewas, unit: PayUnit(rawValue: draft.payUnitRaw))
                     }
                 }
@@ -120,29 +131,59 @@ private struct PostJobForm: View {
             Section("Workers") {
                 Stepper("Workers needed: \(draft.slots)", value: $draft.slots, in: 1...50)
                 Toggle("Only verified workers", isOn: $draft.requiresVerifiedWorker)
-                TextField("What they need to bring or know (optional)", text: $draft.requirements, axis: .vertical)
+                field("What they need to bring or know (optional)", text: $draft.requirements, axis: .vertical)
                     .lineLimit(2...4)
             }
-            Section {
-                if let error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.werkDanger)
-                }
+            Section("Review") {
                 if problems.isEmpty {
-                    Label("Ready to post. Your draft is saved on this phone.", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
+                    StatusLabel(text: "Ready to post. Your draft is saved on this phone.", systemImage: "checkmark.circle", tone: .ok)
                 } else {
-                    ForEach(problems, id: \.self) { Label($0, systemImage: "circle").foregroundStyle(.secondary) }
+                    ForEach(problems, id: \.self) { StatusLabel(text: $0, systemImage: "circle") }
                 }
-            } header: {
-                Text("Review")
             }
         }
-        .onChange(of: draft.title) { save() }
-        .onChange(of: draft.payText) { save() }
-        .onChange(of: draft.area) { save() }
-        .onChange(of: draft.startsAt) { save() }
-        .onChange(of: draft.slots) { save() }
+        .werkForm()
+        .onChange(of: contents) { try? draft.modelContext?.save() }
     }
 
-    private func save() { try? draft.modelContext?.save() }
+    /// Every field of the draft, so a change to any of them is saved.
+    private var contents: [AnyHashable] {
+        [draft.title, draft.category, draft.jobDescription, draft.area, draft.landmark, draft.startsAt,
+         draft.durationMinutes, draft.payText, draft.payUnitRaw, draft.slots, draft.requiresVerifiedWorker, draft.requirements]
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(Color.werkMuted)
+    }
+
+    /// The system's placeholder grey is too faint for text that is the field's only label.
+    private func field(_ prompt: String, text: Binding<String>, axis: Axis = .horizontal) -> some View {
+        TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(Color.werkMuted), axis: axis)
+    }
+}
+
+/// One tap per kind of work, with the chosen one in ink.
+private struct CategoryPills: View {
+    @Binding var selection: String
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(JobCategory.allCases) { category in
+                        ChoicePill(title: category.label, icon: category.icon, isSelected: category.rawValue == selection) {
+                            selection = category.rawValue
+                        }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            // Scrolls to the row's edges, but starts in line with its text.
+            .contentMargins(.horizontal, WerkMetrics.gutter, for: .scrollContent)
+            .padding(.horizontal, -WerkMetrics.gutter)
+            // A saved draft may have a pill chosen that is off to the right.
+            .onAppear { proxy.scrollTo(selection, anchor: .center) }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
 }

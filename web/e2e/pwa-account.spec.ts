@@ -105,7 +105,7 @@ test.describe('job draft on this device', () => {
     await plant(page, { werk_at: 'e2e-token' });
     await page.goto('/jobs/new');
     await page.getByLabel('Job title').fill('Weekend waiter');
-    await page.getByLabel('Category').selectOption({ index: 1 });
+    await page.getByLabel('Kind of work').selectOption({ index: 1 });
     await page.getByLabel('Area').fill('Adum');
     await page.getByLabel('Starts').fill('2030-06-01T09:00');
     await page.getByLabel('Pay (GHS)').fill('80');
@@ -129,8 +129,8 @@ test.describe('PWA', () => {
       short_name: 'WERK',
       start_url: '/jobs',
       display: 'standalone',
-      theme_color: '#060708',
-      background_color: '#060708',
+      theme_color: '#ffffff',
+      background_color: '#ffffff',
     });
     for (const icon of m.icons) {
       const r = await request.get(icon.src);

@@ -46,7 +46,7 @@ export async function createJob(
 
   if (values.title.length < 3) fieldErrors.title = 'Give the job a short title.';
   if (!CATEGORIES.includes(values.category as Category)) {
-    fieldErrors.category = 'Choose a category.';
+    fieldErrors.category = 'Choose the kind of work.';
   }
 
   const pesewas = parseCedisToPesewas(values.pay);

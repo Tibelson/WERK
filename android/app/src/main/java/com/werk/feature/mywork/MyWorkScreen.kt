@@ -1,75 +1,64 @@
 package com.werk.feature.mywork
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.werk.R
-import com.werk.core.ui.theme.WerkOutlinedButton
-import com.werk.core.ui.theme.WerkPrimaryButton
-import com.werk.core.ui.theme.WerkColors
 import com.werk.core.database.AgreementEntity
 import com.werk.core.database.AppStatus
 import com.werk.core.database.ApplicationEntity
 import com.werk.core.database.ApplicationWithJob
+import com.werk.core.database.OpStatus
 import com.werk.core.database.OpType
 import com.werk.core.database.OutboxOp
-import com.werk.core.ui.ApplicationStatusLabel
-import com.werk.core.ui.CenteredMessage
+import com.werk.core.ui.EmptyCard
+import com.werk.core.ui.JobProgress
 import com.werk.core.ui.Loading
 import com.werk.core.ui.OfflineBanner
+import com.werk.core.ui.PayLine
+import com.werk.core.ui.SegmentPills
 import com.werk.core.ui.StatusLine
-import com.werk.core.ui.formatWhen
-import com.werk.core.ui.payText
-import com.werk.core.ui.paySpoken
+import com.werk.core.ui.StepTracker
+import com.werk.core.ui.WerkCard
+import com.werk.core.ui.dayText
+import com.werk.core.ui.formatClock
+import com.werk.core.ui.instantOrNull
+import com.werk.core.ui.navBarSpace
 import com.werk.core.ui.reasonText
+import com.werk.core.ui.theme.Muted
+import com.werk.core.ui.theme.WerkColors
+import com.werk.core.ui.theme.WerkOutlinedButton
 import com.werk.core.ui.theme.WerkTheme
+import java.time.Instant
 
 data class MyWorkActions(
     val onOpenJob: (String) -> Unit = {},
@@ -87,6 +76,16 @@ data class MyWorkActions(
 @Composable
 fun MyWorkScreen(state: MyWorkUiState, actions: MyWorkActions) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = if (state.isPoster) listOf(R.string.tab_upcoming, R.string.tab_completed)
+    else listOf(R.string.tab_applied, R.string.tab_upcoming, R.string.tab_completed)
+    val selected = tab.coerceIn(0, tabs.lastIndex)
+    val shown = tabs[selected]
+    val cards = if (shown == R.string.tab_completed) state.completed else state.upcoming
+    val isEmpty = if (shown == R.string.tab_applied) state.applications.isEmpty() else cards.isEmpty()
+    // An accepted application tells its agreement's story.
+    val agreements = remember(state.upcoming, state.completed) {
+        (state.upcoming + state.completed).associateBy { it.agreement.id }
+    }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(if (state.isPoster) R.string.nav_agreements else R.string.my_work_title)) },
@@ -97,325 +96,110 @@ fun MyWorkScreen(state: MyWorkUiState, actions: MyWorkActions) {
             },
         )
         if (state.isOffline) OfflineBanner(state.lastUpdated)
-        // Scrollable so labels never break mid-word at 200% font scale.
-        val tabs = if (state.isPoster) listOf(R.string.tab_upcoming, R.string.tab_completed)
-        else listOf(R.string.tab_applied, R.string.tab_upcoming, R.string.tab_completed)
-        if (tab >= tabs.size) tab = 0
-        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-            tabs.forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(label), maxLines = 1, softWrap = false) })
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = navBarSpace()),
+        ) {
+            // Scrolls with the cards: stacked at 200% text it would take half the screen.
+            item(key = "segments") {
+                SegmentPills(tabs.map { stringResource(it) }, selectedIndex = selected, onSelect = { tab = it })
             }
-        }
-        if (state.isLoading) return@Column Loading()
-        when (tabs[tab]) {
-            R.string.tab_applied -> if (state.applications.isEmpty()) {
-                CenteredMessage(stringResource(R.string.empty_applied))
-            } else {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.applications, key = { it.application.id }) {
-                        ApplicationRow(it, onClick = { actions.onOpenJob(it.application.jobId) })
-                        HorizontalDivider()
-                    }
-                }
-            }
-            R.string.tab_upcoming -> AgreementList(state.upcoming, R.string.empty_upcoming, actions, state.isPoster)
-            else -> AgreementList(state.completed, R.string.empty_completed, actions, state.isPoster)
-        }
-    }
-}
-
-@Composable
-private fun ApplicationRow(item: ApplicationWithJob, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(item.jobTitle ?: "—", style = MaterialTheme.typography.titleMedium)
-        if (item.jobPayPesewas != null && item.jobPayUnit != null) {
-            val spoken = paySpoken(item.jobPayPesewas, item.jobPayUnit)
-            Text(
-                payText(item.jobPayPesewas, item.jobPayUnit),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { contentDescription = spoken },
-            )
-        }
-        item.jobStartsAt?.let { Text("${item.jobArea.orEmpty()} · ${formatWhen(it)}") }
-        ApplicationStatusLabel(item.application.status)
-        if (item.application.status == AppStatus.FAILED) Text(reasonText(item.application.syncError))
-    }
-}
-
-@Composable
-private fun AgreementList(cards: List<AgreementCard>, emptyText: Int, actions: MyWorkActions, isPoster: Boolean) {
-    if (cards.isEmpty()) return CenteredMessage(stringResource(emptyText))
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-    ) {
-        items(cards, key = { it.agreement.id }) {
-            if (isPoster) PosterAgreementCardView(it, actions) else AgreementCardView(it, actions)
-        }
-    }
-}
-
-@Composable
-private fun opName(type: String) = stringResource(
-    when (type) {
-        OpType.COMPLETE -> R.string.op_name_complete
-        OpType.PAID -> R.string.op_name_paid
-        OpType.REPORT -> R.string.op_name_report
-        OpType.RATE -> R.string.op_name_rate
-        else -> R.string.op_name_apply
-    },
-)
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun AgreementCardView(card: AgreementCard, actions: MyWorkActions) {
-    val a = card.agreement
-    var reporting by remember { mutableStateOf(false) }
-    var rating by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(a.jobTitle ?: "—", style = MaterialTheme.typography.titleMedium)
-            val spoken = paySpoken(a.payAmountPesewas, a.payUnit)
-            Text(
-                payText(a.payAmountPesewas, a.payUnit),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { contentDescription = spoken },
-            )
-            Text(formatWhen(a.startsAt))
-            a.locationText?.let { Text(it) }
-
-            // Completion state, always icon + words.
-            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), WerkColors.danger)
-            if (a.workerConfirmedAt != null) {
-                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), WerkColors.ok)
-                if (a.posterConfirmedAt == null) StatusLine(Icons.Filled.Info, stringResource(R.string.waiting_poster), MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (a.posterConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.poster_confirmed), WerkColors.ok)
-            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.Info, stringResource(R.string.poster_marked_paid), WerkColors.info)
-            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.paid_confirmed), WerkColors.ok)
-
-            for (op in card.pending) {
-                StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), WerkColors.pending)
-            }
-            for (op in card.rejected) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusLine(
-                        Icons.Filled.Warning,
-                        stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)),
-                        WerkColors.danger,
-                        Modifier.weight(1f),
+            if (state.isLoading) {
+                item(key = "loading") { StillLoading(onRetry = null) }
+            } else if (isEmpty) {
+                item(key = "empty") { NothingHere(shown, state, actions.onRefresh) }
+            } else if (shown == R.string.tab_applied) {
+                items(state.applications, key = { it.application.id }) { item ->
+                    ApplicationCardView(
+                        item,
+                        agreement = item.application.agreementId?.let { agreements[it] },
+                        now = state.now,
+                        onClick = { actions.onOpenJob(item.application.jobId) },
                     )
-                    TextButton(onClick = { actions.onDismiss(op.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.dismiss))
-                    }
                 }
-            }
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                a.contactPhone?.let { phone ->
-                    WerkOutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.call_poster))
-                    }
-                }
-                a.locationText?.let { loc ->
-                    WerkOutlinedButton(onClick = { actions.onDirections(loc) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.location))
-                    }
-                }
-                if (!a.isComplete && a.workerConfirmedAt == null && !a.hasOpenReport && !card.isPending(OpType.COMPLETE)) {
-                    WerkPrimaryButton(stringResource(R.string.confirm_done), onClick = { actions.onConfirmDone(a.id) }, fullWidth = false)
-                }
-                if (a.workerConfirmedPaidAt == null && a.workerConfirmedAt != null && !card.isPending(OpType.PAID)) {
-                    WerkPrimaryButton(stringResource(R.string.got_paid), onClick = { actions.onRecordPaid(a.id, "confirmed_received") }, fullWidth = false)
-                    WerkOutlinedButton(onClick = { actions.onRecordPaid(a.id, "not_received") }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.not_paid))
-                    }
-                }
-                if (card.showRate) {
-                    WerkPrimaryButton(stringResource(R.string.rate), onClick = { rating = true }, fullWidth = false)
-                }
-                if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
-                    TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.report_problem))
-                    }
-                }
+            } else {
+                items(cards, key = { it.agreement.id }) { card -> AgreementCardView(card, state.isPoster, state.now, actions) }
             }
         }
     }
-    if (rating) {
-        RateDialog(
-            onDismiss = { rating = false },
-            onSend = { stars, comment -> rating = false; actions.onRate(a.id, stars, comment) },
+}
+
+/** Says a segment is empty only when that is known. Before the first load it says it is loading, or can't. */
+@Composable
+private fun NothingHere(shown: Int, state: MyWorkUiState, onRetry: () -> Unit) {
+    when {
+        !state.hasSynced && state.isOffline -> EmptyCard(
+            Icons.Filled.Warning,
+            stringResource(R.string.mywork_load_failed_title),
+            stringResource(R.string.mywork_load_failed),
+            actionLabel = stringResource(R.string.retry),
+            onAction = onRetry,
         )
-    }
-    if (reporting) {
-        ReportDialog(
-            onDismiss = { reporting = false },
-            onSend = { type, details -> reporting = false; actions.onReport(a.id, type, details) },
+        !state.hasSynced -> StillLoading(onRetry)
+        shown == R.string.tab_applied -> EmptyCard(
+            ImageVector.vectorResource(R.drawable.ic_checklist),
+            stringResource(R.string.mywork_empty_applied_title),
+            stringResource(R.string.mywork_empty_applied),
+        )
+        shown == R.string.tab_upcoming -> EmptyCard(
+            Icons.Filled.DateRange,
+            stringResource(R.string.mywork_empty_upcoming_title),
+            stringResource(if (state.isPoster) R.string.home_no_current_poster else R.string.mywork_empty_upcoming),
+        )
+        else -> EmptyCard(
+            Icons.Filled.CheckCircle,
+            stringResource(R.string.mywork_empty_completed_title),
+            stringResource(R.string.mywork_empty_completed),
         )
     }
 }
 
-/** The poster's view of the same agreement: confirm done, mark paid, rate, report. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** With [onRetry] for a first sync that may be failing: the sync worker retries, but doesn't say so. */
 @Composable
-private fun PosterAgreementCardView(card: AgreementCard, actions: MyWorkActions) {
-    val a = card.agreement
-    var reporting by remember { mutableStateOf(false) }
-    var rating by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(a.jobTitle ?: "—", style = MaterialTheme.typography.titleMedium)
-            val spoken = paySpoken(a.payAmountPesewas, a.payUnit)
-            Text(
-                payText(a.payAmountPesewas, a.payUnit),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { contentDescription = spoken },
-            )
-            Text(formatWhen(a.startsAt))
-            a.locationText?.let { Text(it) }
+private fun StillLoading(onRetry: (() -> Unit)?) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Loading()
+        if (onRetry != null) WerkOutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+    }
+}
 
-            if (a.hasOpenReport) StatusLine(Icons.Filled.Warning, stringResource(R.string.report_open), WerkColors.danger)
-            if (a.workerConfirmedAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed), WerkColors.ok)
-            if (a.posterConfirmedAt != null) {
-                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.confirmed_done), WerkColors.ok)
-                if (a.workerConfirmedAt == null) StatusLine(Icons.Filled.Info, stringResource(R.string.waiting_worker), MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (a.posterMarkedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.you_marked_paid), WerkColors.ok)
-            if (a.workerConfirmedPaidAt != null) StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.worker_confirmed_paid), WerkColors.ok)
-
-            for (op in card.pending) StatusLine(Icons.Filled.Refresh, stringResource(R.string.op_pending, opName(op.type)), WerkColors.pending)
-            for (op in card.rejected) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusLine(Icons.Filled.Warning, stringResource(R.string.op_rejected, opName(op.type), reasonText(op.reason)), WerkColors.danger, Modifier.weight(1f))
-                    TextButton(onClick = { actions.onDismiss(op.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.dismiss)) }
-                }
-            }
-
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                a.contactPhone?.let { phone ->
-                    WerkOutlinedButton(onClick = { actions.onCall(phone) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.call_worker))
-                    }
-                }
-                if (a.posterConfirmedAt == null && !a.hasOpenReport && !card.isPending(OpType.COMPLETE)) {
-                    WerkPrimaryButton(stringResource(R.string.confirm_done), onClick = { actions.onConfirmDone(a.id) }, fullWidth = false)
-                }
-                if (a.posterMarkedPaidAt == null && !card.isPending(OpType.PAID)) {
-                    WerkOutlinedButton(onClick = { actions.onRecordPaid(a.id, "marked_paid") }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.mark_paid))
-                    }
-                }
-                if (card.showRate) {
-                    WerkPrimaryButton(stringResource(R.string.rate), onClick = { rating = true }, fullWidth = false)
-                }
-                if (!a.hasOpenReport && !card.isPending(OpType.REPORT)) {
-                    TextButton(onClick = { reporting = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.report_problem))
-                    }
-                }
+/** One application; the whole card opens the job. [agreement] is set once accepted and synced. */
+@Composable
+private fun ApplicationCardView(item: ApplicationWithJob, agreement: AgreementCard?, now: Instant, onClick: () -> Unit) {
+    val application = item.application
+    val status = if (agreement != null) {
+        JobProgress.status(agreement.agreement, isWorker = true, now = now, pending = agreement.pendingTypes)
+    } else {
+        JobProgress.applicationStatus(application.status)
+    }
+    val starts = instantOrNull(item.jobStartsAt)
+    val time = if (starts != null) "${dayText(starts, now)}, ${formatClock(starts)}" else null
+    val placeAndTime = listOfNotNull(item.jobArea?.takeIf { it.isNotBlank() }, time).joinToString(" · ")
+    val pay = item.jobPayPesewas
+    val unit = item.jobPayUnit
+    WerkCard(onClick = onClick) {
+        CardHeader(status) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                CardTitle(item.jobTitle)
+                if (placeAndTime.isNotEmpty()) Text(placeAndTime, style = MaterialTheme.typography.bodyMedium, color = Muted)
+                if (pay != null && unit != null) PayLine(pay, unit)
             }
         }
-    }
-    if (rating) RateDialog(onDismiss = { rating = false }, onSend = { s, c -> rating = false; actions.onRate(a.id, s, c) })
-    if (reporting) {
-        ReportDialog(
-            onDismiss = { reporting = false },
-            onSend = { type, details -> reporting = false; actions.onReport(a.id, type, details) },
-            isPoster = true,
-        )
+        StepTracker(JobProgress.steps(application, agreement?.agreement))
+        if (application.status == AppStatus.FAILED) {
+            StatusLine(Icons.Filled.Warning, reasonText(application.syncError), WerkColors.danger)
+        }
     }
 }
 
-@Composable
-private fun ReportDialog(onDismiss: () -> Unit, onSend: (String, String?) -> Unit, isPoster: Boolean = false) {
-    val types = listOf(
-        "no_show" to if (isPoster) R.string.report_no_show_worker else R.string.report_no_show,
-        "not_paid" to if (isPoster) R.string.report_not_paid_worker else R.string.report_not_paid,
-        "unsafe" to R.string.report_unsafe,
-        "other" to R.string.report_other,
-    )
-    var selected by rememberSaveable { mutableStateOf(if (isPoster) "no_show" else "not_paid") }
-    var details by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.report_title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                types.forEach { (value, label) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = selected == value, role = Role.RadioButton, onClick = { selected = value }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selected == value, onClick = null)
-                        Text(stringResource(label), Modifier.padding(start = 8.dp))
-                    }
-                }
-                OutlinedTextField(
-                    value = details,
-                    onValueChange = { details = it.take(2000) },
-                    label = { Text(stringResource(R.string.report_details)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSend(selected, details) }) { Text(stringResource(R.string.report_send)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
+// Previews
 
-@Composable
-private fun RateDialog(onDismiss: () -> Unit, onSend: (Int, String?) -> Unit) {
-    var stars by rememberSaveable { mutableIntStateOf(0) }
-    var comment by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rate_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.selectableGroup()) {
-                    for (n in 1..5) {
-                        val cd = pluralStringResource(R.plurals.rate_stars_cd, n, n)
-                        IconButton(
-                            onClick = { stars = n },
-                            modifier = Modifier.selectable(selected = stars == n, role = Role.RadioButton, onClick = { stars = n })
-                                .semantics { contentDescription = cd },
-                        ) {
-                            Icon(
-                                if (n <= stars) Icons.Filled.Star else Icons.Outlined.Star,
-                                contentDescription = null,
-                                tint = if (n <= stars) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                if (stars > 0) Text(pluralStringResource(R.plurals.rate_stars_cd, stars, stars))
-                OutlinedTextField(
-                    value = comment,
-                    onValueChange = { comment = it.take(500) },
-                    label = { Text(stringResource(R.string.rate_comment)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSend(stars, comment) }, enabled = stars > 0) { Text(stringResource(R.string.rate_send)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
+private val previewNow = Instant.parse("2026-12-12T18:00:00Z")
 
 private val previewAgreement = AgreementEntity(
     id = "g1", jobId = "1", workerId = "w", posterId = "p", jobTitle = "Weekend waiter", shortCode = "J4821",
@@ -423,29 +207,65 @@ private val previewAgreement = AgreementEntity(
     locationText = "Adum — behind Adum post office", contactPhone = "+233241234567", acceptedAt = "2026-12-08T16:42:00Z",
 )
 
-@Preview(showBackground = true, backgroundColor = 0xFF060708)
+private fun previewApplication(id: String, status: String, syncError: String? = null) = ApplicationWithJob(
+    ApplicationEntity(id, "1", "w", status, createdAt = "2026-12-08T09:30:00Z", syncError = syncError),
+    "Weekend waiter", 8000, "shift", "Adum", "2026-12-13T08:00:00Z",
+)
+
 @Composable
-private fun MyWorkAppliedPreview() = WerkTheme {
+private fun AppliedSample() = WerkTheme {
     MyWorkScreen(
         MyWorkUiState(
             applications = listOf(
-                ApplicationWithJob(ApplicationEntity("a", "1", "w", AppStatus.PENDING_SYNC, createdAt = ""), "Weekend waiter", 8000, "shift", "Adum", "2026-12-12T08:00:00Z"),
+                previewApplication("a", AppStatus.PENDING_SYNC),
+                previewApplication("b", AppStatus.PENDING),
+                previewApplication("c", AppStatus.FAILED, syncError = "JOB_FILLED"),
             ),
-            isLoading = false,
+            isLoading = false, isOffline = true, now = previewNow, hasSynced = true,
         ),
         MyWorkActions(),
     )
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF060708)
 @Composable
-private fun AgreementCardPreview() = WerkTheme {
-    AgreementCardView(
-        AgreementCard(previewAgreement, pending = listOf(OutboxOp("o", OpType.COMPLETE, "g1", "{}", 0))),
-        MyWorkActions(),
-    )
+private fun AgreementSample(isPoster: Boolean) = WerkTheme {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        AgreementCardView(AgreementCard(previewAgreement), isPoster, previewNow, MyWorkActions())
+        AgreementCardView(
+            AgreementCard(
+                previewAgreement.copy(hasOpenReport = true),
+                pending = listOf(OutboxOp("o", OpType.PAID, "g1", "{}", 0)),
+                rejected = listOf(OutboxOp("r", OpType.COMPLETE, "g1", "{}", 0, status = OpStatus.REJECTED, reason = "REPORT_OPEN")),
+            ),
+            isPoster, previewNow, MyWorkActions(),
+        )
+    }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF060708)
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
-private fun MyWorkEmptyPreview() = WerkTheme { MyWorkScreen(MyWorkUiState(isLoading = false), MyWorkActions()) }
+private fun AppliedPreview() = AppliedSample()
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 1600, fontScale = 2f)
+@Composable
+private fun AppliedLargeTextPreview() = AppliedSample()
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun WorkerCardPreview() = AgreementSample(isPoster = false)
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PosterCardPreview() = AgreementSample(isPoster = true)
+
+@Preview(showBackground = true, widthDp = 360, fontScale = 2f)
+@Composable
+private fun PosterCardLargeTextPreview() = AgreementSample(isPoster = true)
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun EmptyPreview() = WerkTheme { MyWorkScreen(MyWorkUiState(isLoading = false, hasSynced = true), MyWorkActions()) }
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun LoadFailedPreview() = WerkTheme { MyWorkScreen(MyWorkUiState(isLoading = false, isOffline = true), MyWorkActions()) }

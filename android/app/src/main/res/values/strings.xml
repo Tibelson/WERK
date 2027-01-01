@@ -36,7 +36,6 @@
     <string name="signin_send_code">Send code</string>
     <string name="signin_role_label">I am here to</string>
     <string name="signin_role_worker">Find work</string>
-    <string name="signin_role_poster">Hire help (post jobs)</string>
     <string name="signin_role_agent">Register workers (agent)</string>
     <string name="signin_invite_label">Agent invite code</string>
     <string name="signin_invite_hint">From your WERK coordinator. Needed once, when you first sign up.</string>
@@ -54,7 +53,6 @@
 
     <!-- Jobs -->
     <string name="jobs_title">Jobs</string>
-    <string name="jobs_empty">No open jobs right now. Pull down or tap refresh to check again.</string>
     <string name="verified">Verified</string>
     <string name="verified_cd">Verified poster</string>
     <string name="pay_per_hour">%1$s / hour</string>
@@ -73,11 +71,8 @@
     <string name="job_not_found">This job is not on your phone yet. Connect to the internet to load it.</string>
     <string name="job_where">Where</string>
     <string name="job_when">When</string>
-    <string name="job_duration">%1$d hours %2$d minutes</string>
     <string name="job_about">About the job</string>
     <string name="job_requirements">Requirements</string>
-    <string name="job_posted_by">Posted by %1$s</string>
-    <string name="job_short_code">USSD code: %1$s</string>
     <string name="job_short_code_cd">USSD job code %1$s</string>
     <string name="apply">Apply</string>
     <string name="apply_sending">Saved. Waiting for network, we\'ll send it automatically.</string>
@@ -88,7 +83,6 @@
 
     <!-- Status labels (always text + icon, never colour alone) -->
     <string name="status_pending_sync">Waiting to send</string>
-    <string name="status_pending">Sent · waiting for the poster</string>
     <string name="status_accepted">Accepted</string>
     <string name="status_rejected">Not selected</string>
     <string name="status_withdrawn">Withdrawn</string>
@@ -99,20 +93,11 @@
     <string name="tab_applied">Applied</string>
     <string name="tab_upcoming">Upcoming</string>
     <string name="tab_completed">Completed</string>
-    <string name="empty_applied">You have not applied for any jobs yet.</string>
-    <string name="empty_upcoming">No upcoming work. Accepted jobs show here.</string>
-    <string name="empty_completed">No completed jobs yet.</string>
-    <string name="call_poster">Call poster</string>
     <string name="confirm_done">Confirm job done</string>
-    <string name="confirmed_done">You confirmed the work is done</string>
-    <string name="poster_confirmed">The poster confirmed the work is done</string>
-    <string name="waiting_poster">Waiting for the poster to confirm</string>
-    <string name="poster_marked_paid">The poster says they paid you</string>
     <string name="got_paid">I was paid</string>
     <string name="not_paid">Not paid</string>
-    <string name="paid_confirmed">You confirmed you were paid</string>
     <string name="report_problem">Report a problem</string>
-    <string name="report_open">A problem is being reviewed. Completion is on hold.</string>
+    <string name="report_open">On hold · a report is open. A WERK admin will review it.</string>
     <string name="op_pending">%1$s · waiting to send</string>
     <string name="op_rejected">Couldn\'t send %1$s: %2$s</string>
     <string name="dismiss">Dismiss</string>
@@ -137,13 +122,10 @@
     <string name="report_details">Details (optional)</string>
     <string name="report_send">Send report</string>
     <string name="cancel">Cancel</string>
-    <string name="location">Location</string>
 
     <!-- Profile -->
     <string name="profile_title">Profile</string>
-    <string name="profile_phone">Phone</string>
     <string name="profile_role">Role</string>
-    <string name="profile_pending_ops">%1$d actions waiting to sync</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_confirm_title">Sign out?</string>
     <string name="sign_out_confirm_pending">%1$d actions have not been sent yet. Signing out will discard them.</string>
@@ -176,17 +158,68 @@
     <string name="profile_edit_offline">You\'re offline. Connect to save profile changes.</string>
     <string name="profile_name_required">Enter your name.</string>
     <string name="profile_rating">Rating</string>
-    <string name="profile_rating_value">%1$.1f of 5 · %2$d jobs completed</string>
-    <string name="profile_rating_none">No ratings yet · %1$d jobs completed</string>
-    <string name="profile_verification">Verification</string>
     <string name="tier_phone">Phone verified</string>
     <string name="tier_id_submitted">ID submitted · waiting for review</string>
     <string name="tier_id_verified">ID verified</string>
-    <string name="verify_my_id">Verify my ID</string>
     <string name="role_worker">Worker</string>
     <string name="role_poster">Poster</string>
     <string name="role_agent">Agent</string>
     <string name="role_admin">Admin</string>
+
+    <!-- Where a job stands: tracker, chip, timeline (core/ui/JobProgress.kt) -->
+    <string name="step_applied">Applied</string>
+    <string name="step_accepted">Accepted</string>
+    <string name="step_work_done">Work done</string>
+    <string name="step_paid">Paid</string>
+    <string name="step_waiting_poster">Waiting for poster</string>
+    <string name="step_you_confirmed">You confirmed</string>
+    <string name="step_worker_confirmed">Worker confirmed</string>
+    <string name="step_poster_confirmed">Poster confirmed</string>
+    <string name="step_marked_paid">Marked paid</string>
+    <string name="tracker_cd">Progress. %1$s</string>
+    <string name="tracker_done">done</string>
+    <string name="tracker_current">next</string>
+    <string name="tracker_todo">not yet</string>
+    <string name="chip_on_hold">On hold</string>
+    <string name="chip_completed">Completed</string>
+    <string name="chip_confirm_paid">Confirm you were paid</string>
+    <string name="chip_awaiting_payment">Awaiting payment</string>
+    <string name="chip_mark_paid">Mark as paid</string>
+    <string name="chip_waiting_worker">Waiting for worker</string>
+    <string name="chip_confirm_done">Confirm it\'s done</string>
+    <string name="chip_upcoming">Upcoming</string>
+    <string name="event_accepted_you">The poster accepted you. The terms are fixed.</string>
+    <string name="event_you_accepted">You accepted the worker. The terms are fixed.</string>
+    <string name="event_you_confirmed">You confirmed the work is done.</string>
+    <string name="event_worker_confirmed">The worker confirmed the work is done.</string>
+    <string name="event_poster_confirmed">The poster confirmed the work is done.</string>
+    <string name="event_you_marked_paid">You marked the job as paid.</string>
+    <string name="event_poster_marked_paid">The poster marked the job as paid.</string>
+    <string name="event_you_received">You confirmed the payment arrived.</string>
+    <string name="event_worker_received">The worker confirmed the payment arrived.</string>
+
+    <!-- Shared parts -->
+    <string name="see_all">See all</string>
+    <string name="see_all_cd">See all, %1$s</string>
+    <string name="call_cd">Call %1$s</string>
+
+    <!-- Home -->
+    <string name="nav_home">Home</string>
+    <string name="home_hello">Hello</string>
+    <string name="home_hello_name">Hello, %1$s</string>
+    <string name="home_earned">Earned so far</string>
+    <string name="home_paid_out">Paid to workers</string>
+    <string name="home_earned_empty">Jobs you confirm as paid add up here</string>
+    <string name="home_paid_out_empty">Jobs you mark as paid add up here</string>
+    <string name="home_find_work">Find work</string>
+    <string name="home_current_job">Current job</string>
+    <string name="home_your_application">Your application</string>
+    <string name="home_jobs_for_you">Jobs for you</string>
+    <string name="home_your_jobs">Your jobs</string>
+    <string name="home_no_current">No current job</string>
+    <string name="home_no_current_worker">Jobs you\'re accepted for show up here.</string>
+    <string name="home_no_current_poster">When you accept a worker, the job shows up here.</string>
+    <string name="home_load_failed">Can\'t load your jobs</string>
 
     <!-- Poster -->
     <string name="nav_my_jobs">My jobs</string>
@@ -206,7 +239,7 @@
     <string name="post_step_review">Review</string>
     <string name="post_job_title">Job title</string>
     <string name="post_job_title_hint">For example: Waiter for a wedding</string>
-    <string name="post_category">Category</string>
+    <string name="post_category">Kind of work</string>
     <string name="post_description">What the worker will do (optional)</string>
     <string name="post_requirements">Requirements (optional)</string>
     <string name="post_landmark">Landmark (optional)</string>
@@ -219,14 +252,12 @@
     <string name="post_other_date">Other date</string>
     <string name="post_time">Start time (24h)</string>
     <string name="post_hours">Hours</string>
-    <string name="post_hours_value">%1$d hours</string>
     <string name="post_pay">Pay in GHS</string>
     <string name="post_pay_hint">80.00</string>
     <string name="unit_shift">Per shift</string>
     <string name="unit_hour">Per hour</string>
     <string name="unit_task">Per task</string>
     <string name="post_slots">Workers needed</string>
-    <string name="post_slots_value">%1$d workers needed</string>
     <string name="post_next">Next</string>
     <string name="post_change">Change</string>
     <string name="post_submit">Post job</string>
@@ -237,7 +268,7 @@
     <string name="post_not_poster">Only poster accounts can post jobs.</string>
     <string name="post_invalid">Some details need fixing.</string>
     <string name="post_err_title">Give the job a title (at least 3 letters).</string>
-    <string name="post_err_category">Pick a category.</string>
+    <string name="post_err_category">Pick a kind of work.</string>
     <string name="post_err_area">Enter the area.</string>
     <string name="post_err_date">Pick today or a later date.</string>
     <string name="post_err_time">Enter a start time in the future, like 08:00.</string>
@@ -246,28 +277,19 @@
     <string name="post_err_slots">Enter between 1 and 50 workers.</string>
     <string name="ok">OK</string>
     <string name="applicants_title">Applicants</string>
-    <string name="applicants_empty">No applicants yet. We\'ll show them here as they apply.</string>
-    <string name="applicant_unnamed">Worker (no name yet)</string>
     <string name="applied_at">Applied %1$s</string>
     <string name="accept">Accept</string>
-    <string name="reject">Reject</string>
     <string name="working">Working…</string>
     <string name="applicant_accepted">Accepted ✓ The agreement is in Agreements.</string>
-    <string name="applicant_rejected">Applicant rejected.</string>
+    <string name="applicant_rejected">Applicant declined.</string>
     <string name="applicant_slots_full">All places for this job are filled.</string>
-    <string name="call_worker">Call worker</string>
-    <string name="worker_confirmed">The worker confirmed the work is done</string>
-    <string name="waiting_worker">Waiting for the worker to confirm</string>
     <string name="mark_paid">I paid the worker</string>
-    <string name="you_marked_paid">You marked this as paid</string>
-    <string name="worker_confirmed_paid">The worker confirmed they were paid</string>
     <string name="report_no_show_worker">The worker did not show up</string>
     <string name="report_not_paid_worker">Payment problem</string>
 
     <!-- Agent -->
     <string name="nav_workers">Workers</string>
     <string name="agent_title">Registered workers</string>
-    <string name="agent_empty">No workers registered yet. Registration works without internet.</string>
     <string name="agent_register">Register a worker</string>
     <string name="agent_register_intro">Fill this in with the worker. It saves on this phone and sends when you have network.</string>
     <string name="agent_consent">The worker agrees to join WERK. They will get an SMS and must confirm before their account works.</string>
@@ -328,6 +350,10 @@
     <plurals name="applicants_waiting">
         <item quantity="one">%1$d applicant waiting</item>
         <item quantity="other">%1$d applicants waiting</item>
+    </plurals>
+    <plurals name="applicants_count">
+        <item quantity="one">%1$d applicant</item>
+        <item quantity="other">%1$d applicants</item>
     </plurals>
     <plurals name="rate_stars_cd">
         <item quantity="one">%1$d star</item>

@@ -8,6 +8,9 @@ import com.werk.core.database.OpStatus
 import com.werk.core.database.OpType
 import com.werk.core.database.OutboxOp
 import com.werk.core.network.OtpRequestResponse
+import com.werk.core.ui.NextAction
+import com.werk.feature.mywork.AgreementCard
+import com.werk.feature.mywork.CardSteps
 import com.werk.feature.mywork.MyWorkViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.util.UUID
 
 /** Rating through the RATE op: shown only when the server says canRate, hidden while queued. */
@@ -38,7 +42,8 @@ class MyWorkViewModelTest {
         override fun myApplications() = MutableStateFlow(emptyList<ApplicationWithJob>())
         override fun myAgreements() = agreements
         override fun outbox() = outbox
-        override fun lastUpdated() = MutableStateFlow<Long?>(null)
+        val lastUpdated = MutableStateFlow<Long?>(null)
+        override fun lastUpdated() = lastUpdated
         override suspend fun refreshJobs() {}
         override suspend fun refreshJob(id: String) {}
         override fun syncNow() {}
@@ -89,5 +94,61 @@ class MyWorkViewModelTest {
         val card = vm.state.value.completed.single()
         assertEquals("NOT_COMPLETED", card.rejected.single().reason)
         assertFalse(card.showRate)
+    }
+
+    // What a card offers
+
+    private val at = "2026-12-12T16:00:00Z"
+    private val fresh = done.copy(isComplete = false, canRate = false)
+    private fun op(type: String) = OutboxOp(type, type, "g1", "{}", 0)
+
+    @Test fun `a poster can say they paid before confirming, but confirming stays the main step`() {
+        val steps = AgreementCard(fresh).steps(isPoster = true)
+        assertEquals(CardSteps(NextAction.ConfirmDone, listOf(NextAction.RecordPayment)), steps)
+        assertEquals(CardSteps(NextAction.ConfirmDone), AgreementCard(fresh).steps(isPoster = false))
+    }
+
+    @Test fun `an open report leaves the poster only the payment record`() {
+        val card = AgreementCard(fresh.copy(hasOpenReport = true))
+        assertEquals(CardSteps(others = listOf(NextAction.RecordPayment)), card.steps(isPoster = true))
+        assertEquals(CardSteps(), card.steps(isPoster = false))
+        assertFalse(card.canReport)
+    }
+
+    @Test fun `once the poster confirmed, recording the payment is the main step and comes once`() {
+        val confirmed = fresh.copy(posterConfirmedAt = at)
+        assertEquals(CardSteps(NextAction.RecordPayment), AgreementCard(confirmed).steps(isPoster = true))
+        assertEquals(CardSteps(), AgreementCard(confirmed.copy(posterMarkedPaidAt = at)).steps(isPoster = true))
+    }
+
+    @Test fun `a queued action is not offered again`() {
+        val paying = AgreementCard(fresh, pending = listOf(op(OpType.PAID)))
+        assertEquals(CardSteps(NextAction.ConfirmDone), paying.steps(isPoster = true))
+        val confirming = AgreementCard(fresh, pending = listOf(op(OpType.COMPLETE)))
+        assertEquals(CardSteps(others = listOf(NextAction.RecordPayment)), confirming.steps(isPoster = true))
+        assertTrue(confirming.canReport)
+        assertFalse(AgreementCard(fresh, pending = listOf(op(OpType.REPORT))).canReport)
+    }
+
+    @Test fun `a worker records the payment first, then rates`() {
+        val complete = done.copy(workerConfirmedAt = at, posterConfirmedAt = at)
+        assertEquals(
+            CardSteps(NextAction.RecordPayment, listOf(NextAction.Rate)), AgreementCard(complete).steps(isPoster = false),
+        )
+        assertEquals(
+            CardSteps(NextAction.Rate), AgreementCard(complete.copy(workerConfirmedPaidAt = at)).steps(isPoster = false),
+        )
+    }
+
+    @Test fun `the clock reaches the screen, and nothing counts as empty before the first load`() = runTest {
+        val repo = Repo()
+        val now = Instant.parse("2026-12-12T08:00:00Z")
+        val vm = MyWorkViewModel(repo, MutableStateFlow(true), now = MutableStateFlow(now.toEpochMilli()))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        assertEquals(now, vm.state.value.now)
+        assertFalse(vm.state.value.hasSynced)
+
+        repo.lastUpdated.value = 1L
+        assertTrue(vm.state.value.hasSynced)
     }
 }

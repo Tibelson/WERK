@@ -4,59 +4,44 @@ import SwiftUI
 /// What changed for this user, derived on the phone from what sync pulled
 /// (accepted, not selected, the other side confirmed, marked paid, new
 /// applicant). No notifications endpoint; works offline from the cache.
+/// Pushed from the bell on Home, whose stack opens the alerts' targets and
+/// marks them read.
 struct AlertsView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \AlertItem.createdAt, order: .reverse) private var alerts: [AlertItem]
     @Query private var agreements: [Agreement]
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let banner = app.offlineBanner {
-                    Section { OfflineBanner(text: banner) }
-                }
-                ForEach(alerts) { alert in
-                    link(for: alert)
-                        .swipeActions(edge: .leading) {
+        WerkPage {
+            if let banner = app.offlineBanner { OfflineBanner(text: banner) }
+            if alerts.isEmpty {
+                EmptyCard(icon: "bell", title: "No alerts yet",
+                          message: app.isPoster
+                              ? "New applicants and updates on your hires show up here."
+                              : "When a poster answers your application, it shows up here.")
+            } else {
+                LazyVStack(spacing: WerkMetrics.gap) {
+                    ForEach(alerts) { alert in
+                        // Mark as read sits beside the link, not inside it, so each is its own button.
+                        VStack(spacing: 0) {
+                            link(for: alert).buttonStyle(.werkCard)
                             if !alert.isRead {
-                                Button {
-                                    markRead(alert)
-                                } label: {
-                                    Label("Mark as Read", systemImage: "envelope.open")
-                                }
-                                .tint(.werkCharcoal)
+                                Rectangle().fill(Color.werkLine).frame(height: 1)
+                                markReadButton(alert)
                             }
                         }
+                        .werkCard(padding: 0)
+                    }
                 }
             }
-            .werkBackground()
-            .overlay {
-                if alerts.isEmpty {
-                    ContentUnavailableView("No alerts yet", systemImage: "bell",
-                                           description: Text(app.isPoster
-                                                             ? "New applicants and updates on your hires show up here."
-                                                             : "When a poster answers your application, it shows up here."))
-                }
-            }
-            .navigationTitle("Alerts")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Mark All Read") { markAllRead() }
-                        .disabled(alerts.allSatisfy(\.isRead))
-                }
-            }
-            .refreshable { await app.sync() }
-            // Opening an alert's target marks it read (a tap gesture on the
-            // row would stop the link from navigating).
-            .navigationDestination(for: AgreementRoute.self) { route in
-                AgreementDetailView(agreementId: route.id).onAppear { markRead(target: route.id) }
-            }
-            .navigationDestination(for: JobRoute.self) { route in
-                Group {
-                    if app.isPoster { PosterJobDetailView(jobId: route.id) } else { JobDetailView(jobId: route.id) }
-                }
-                .onAppear { markRead(target: route.id) }
+        }
+        .werkRefreshable { await app.sync() }
+        .navigationTitle("Alerts")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Mark all read") { markAllRead() }
+                    .disabled(alerts.allSatisfy(\.isRead))
             }
         }
     }
@@ -65,21 +50,25 @@ struct AlertsView: View {
     @ViewBuilder private func link(for alert: AlertItem) -> some View {
         let id = alert.targetId
         if agreements.contains(where: { $0.id == id }) {
-            NavigationLink(value: AgreementRoute(id: id)) { AlertRow(alert: alert) }
+            NavigationLink(value: AgreementRoute(id: id)) { AlertCard(alert: alert) }
         } else {
-            NavigationLink(value: JobRoute(id: id)) { AlertRow(alert: alert) }
+            NavigationLink(value: JobRoute(id: id)) { AlertCard(alert: alert) }
         }
     }
 
-    private func markRead(target id: String) {
-        for alert in alerts where alert.targetId == id && !alert.isRead { alert.isRead = true }
-        try? alerts.first?.modelContext?.save()
-    }
-
-    private func markRead(_ alert: AlertItem) {
-        guard !alert.isRead else { return }
-        alert.isRead = true
-        try? alert.modelContext?.save()
+    private func markReadButton(_ alert: AlertItem) -> some View {
+        Button {
+            alert.isRead = true
+            try? alert.modelContext?.save()
+        } label: {
+            Text("Mark as read")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.werkInk)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Mark as read, \(alert.title)")
     }
 
     private func markAllRead() {
@@ -88,54 +77,51 @@ struct AlertsView: View {
     }
 }
 
-struct AlertRow: View {
+/// Unread: tinted icon, semibold title, copper dot. Read: all of it quieter.
+private struct AlertCard: View {
     let alert: AlertItem
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Side by side normally; stacked at accessibility sizes, so the title
-    /// isn't squeezed to a word per line by the icon and the "New" capsule.
-    private var stacked: Bool { typeSize.isAccessibilitySize }
-
-    private var icon: (name: String, tint: Color) {
+    private var symbol: (icon: String, tone: StatusTone) {
         switch alert.kind {
-        case .accepted: ("checkmark.circle.fill", .green)
-        case .rejected: ("xmark.circle", .secondary)
-        case .otherConfirmed: ("checkmark.seal", .werkCopper)
-        case .markedPaid, .paymentReceived: ("banknote", .werkCopper)
-        case .newApplicant: ("person.badge.plus", .werkCopper)
+        case .accepted: ("checkmark", .ok)
+        case .rejected: ("xmark", .neutral)
+        case .otherConfirmed: ("checkmark.seal.fill", .info)
+        case .markedPaid: ("banknote.fill", .pending)
+        case .paymentReceived: ("banknote.fill", .ok)
+        case .newApplicant: ("person.badge.plus", .info)
         }
     }
 
     var body: some View {
-        let outer = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        let titleRow = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                               : AnyLayout(HStackLayout(spacing: 8))
-        outer {
-            Image(systemName: icon.name)
-                .font(.title3)
-                .foregroundStyle(icon.tint)
-                .frame(width: 28)
-                .accessibilityHidden(true)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                                  : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            CircleIcon(systemImage: symbol.icon, size: 44,
+                       fill: alert.isRead ? .werkPage : symbol.tone.fill, foreground: symbol.tone.text)
             VStack(alignment: .leading, spacing: 4) {
-                titleRow {
-                    Text(alert.title).font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(alert.title)
+                        .font(.body.weight(alert.isRead ? .regular : .semibold))
+                        .foregroundStyle(Color.werkInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if !alert.isRead {
-                        Text("New")
-                            .font(.caption.weight(.bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.werkCopper, in: Capsule())
-                            .foregroundStyle(Color.werkInk)
+                        Circle().fill(Color.werkCopper).frame(width: 9, height: 9)
+                            .accessibilityElement()
+                            .accessibilityLabel("New")
                     }
                 }
-                Text(alert.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(alert.detail).font(.subheadline).foregroundStyle(Color.werkMuted)
                 Text(alert.createdAt.formatted(.relative(presentation: .named)))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.werkMuted)
+                    .padding(.top, 2)
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 4)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

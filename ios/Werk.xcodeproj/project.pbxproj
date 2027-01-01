@@ -8,12 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		04C96F0EC431B09F6C01987C /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD5AD6A9B3F0C52D1034DDE /* AlertsView.swift */; };
+		083594B6670D802F15D9BEEB /* JobProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060DB2F53C1AA01DFDED1CC5 /* JobProgressTests.swift */; };
 		092A0DA17484B69DF3CE9114 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69ED83BDC99E682E60CF4EE9 /* SessionStore.swift */; };
 		164578E965E7F26263D9468E /* SyncEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88C42321A1352F5670E47EFE /* SyncEngineTests.swift */; };
 		19044B90CD5B50AB785E2350 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6E99EE53912A6300218441 /* ProfileView.swift */; };
 		1B3DA533FC250C8024A9F311 /* APNsTokenProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 357D2596360A3F29D53D8148 /* APNsTokenProvider.swift */; };
 		1F562FECB25A4FB99EA18A05 /* PostJobView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C371B4E0C0239F3C7B55B3 /* PostJobView.swift */; };
 		216920839447269CCD42DEFF /* ProfileEditModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877E9CD707E6083A89DCC2BF /* ProfileEditModel.swift */; };
+		21955B366ADE83CF770ECDA7 /* WorkerHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75A387577F0BD733739908F4 /* WorkerHome.swift */; };
 		28372A6E148F405CDD222801 /* Multipart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7230B26844CF81A55B6E3B55 /* Multipart.swift */; };
 		2852B74EB7A00DE1092D9578 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C55DF457FB11B0F747ACC1C /* APIClient.swift */; };
 		2ACD157577DC8EDBF577935E /* DTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE91C1E05657111D09C75A6C /* DTOs.swift */; };
@@ -21,19 +23,24 @@
 		2CAE3FD28FE5400C86C6CC54 /* PushRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A0BE009FB9FC7E1B5FD62E /* PushRegistrar.swift */; };
 		2D3D2B8C2B8157FB9012E1FF /* ApplicantsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E380786D08090CDADA9F16 /* ApplicantsModel.swift */; };
 		3797C28FAB9FA9AEAE2F0FFD /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 228AF9AB5901EDD7A4C3F9EF /* Outbox.swift */; };
+		3D13B54AF4CFFE494EB06A67 /* HomeHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A0EF646168D27CF2279939 /* HomeHeader.swift */; };
 		4288E47A2EBE657ED2462F3C /* FilterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D0DA45FA2DD615BDB0E1886 /* FilterSheet.swift */; };
+		45FDAC3D8DD3F247D51AF710 /* JobProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F1EAA5286F8806FD6A2C410 /* JobProgress.swift */; };
 		49A0F834AC11EA1DCB24F97B /* TestServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD752415E67E789B52F04AA /* TestServer.swift */; };
 		4E9E20BF0FA638A5AD764937 /* AgreementDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40207AD4DA98A8576A3B4AEF /* AgreementDetailView.swift */; };
+		583DDA2AF1BF39EA4FB1586D /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6CC3264E69CC168E091069A /* HomeView.swift */; };
 		6C20874214B81A9A1DAE74F2 /* JobsFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C246412D97FF9CBFD5099E50 /* JobsFilter.swift */; };
 		6DCEBF2A846C07C7F78F87E2 /* JobDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742C83CD6198095BEDADD175 /* JobDetailView.swift */; };
 		75BF0F2602B6B37D00FE6268 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1EEB0F8CA4839622025F39 /* AppModel.swift */; };
 		75F51C8689133704527B916D /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE485E6A7087D99BAC798A15 /* SyncEngine.swift */; };
+		75FBC35B3C869C47789147E2 /* CurrentJobCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64D56F52133D3AC56DE2C1A /* CurrentJobCard.swift */; };
 		767BD62775FF7C34201E9882 /* RatingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5927893EFAF64DCEDAA815C5 /* RatingSheet.swift */; };
 		78AA09105235D8A5FA88E8E7 /* VerificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51C68842529D5093EB9F1D13 /* VerificationView.swift */; };
 		7E721E3DDCEF1F8918181633 /* PosterJobDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD7BEA97C653B62DB39166D2 /* PosterJobDetailView.swift */; };
 		85ACCD670BB92717BD08BD48 /* SyncFeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD5C8F576AE5DED6FE1FD29 /* SyncFeatureTests.swift */; };
 		9320E2CDE6208FA98FA9BC41 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3439E32009A906F28410F439 /* Assets.xcassets */; };
 		98207463592677B826BB604F /* VerificationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AF217D40FE824ED0BF6CD5E /* VerificationModel.swift */; };
+		9BBA1EBFEDA41F1C9149ACE5 /* HomeHeroCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BEC8A1CED734BFEED3C257A /* HomeHeroCard.swift */; };
 		9D859B16BBE1B4071BDB7308 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE31DE8F80A8DC7E6A9C2DBC /* Models.swift */; };
 		A78C96E758A088288B5CE497 /* MyWorkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 351443444120A42D8A7A77A3 /* MyWorkView.swift */; };
 		A7EB0C1315E8931CF2AED9C2 /* FeatureModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44F28414A7A6851CEF0A07C1 /* FeatureModelTests.swift */; };
@@ -42,12 +49,15 @@
 		C9BE0EF56CC49CE8A859A3B4 /* JobsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76B00AFD5C1BA18197E1B707 /* JobsView.swift */; };
 		CAB5086FFA4C0D43C5040910 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5CE90E24FF089F7D0F48C2 /* Components.swift */; };
 		CAEE022EA99C951148DE8A78 /* PostJobModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 286E72F1A38A8D459B52FF20 /* PostJobModel.swift */; };
+		D811D3D80D73843EA6E88723 /* StepTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D45893C498607BAF666D4331 /* StepTracker.swift */; };
 		D91CB3F349220FDD804BBAA7 /* Money.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06611AA4C1E5361B41120623 /* Money.swift */; };
 		DB651B2E9BFBACE30C7E18C4 /* LaunchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2323153728E8895A49C7AB8 /* LaunchView.swift */; };
+		DD77BA9B97BBB2ABE859B36D /* PosterHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ABF4031E28D3F98A06A18FA /* PosterHome.swift */; };
 		DF16F79928F943A5C7A67D51 /* WerkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8B91D0AF9795016F89E89E /* WerkApp.swift */; };
 		E4B2C9FEBC1AD0CC2DE8C8BC /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01652D7A4FF3735317D548 /* SignInView.swift */; };
 		E8EC136927CC7DA32F75E0D2 /* MyJobsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A7C35015D3E863C95E44E5 /* MyJobsView.swift */; };
 		F2C096A43BE6EEEF4452F8D2 /* PosterAndPushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3124312F7F371C3CA4F7426D /* PosterAndPushTests.swift */; };
+		FCB95E4106C704425529B1F3 /* TabRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F45785C547182D74C22BFEC4 /* TabRouter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,11 +71,14 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		060DB2F53C1AA01DFDED1CC5 /* JobProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobProgressTests.swift; sourceTree = "<group>"; };
 		06611AA4C1E5361B41120623 /* Money.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Money.swift; sourceTree = "<group>"; };
 		0A1EEB0F8CA4839622025F39 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		0BEC8A1CED734BFEED3C257A /* HomeHeroCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeHeroCard.swift; sourceTree = "<group>"; };
 		1E8B91D0AF9795016F89E89E /* WerkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WerkApp.swift; sourceTree = "<group>"; };
 		228AF9AB5901EDD7A4C3F9EF /* Outbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
 		286E72F1A38A8D459B52FF20 /* PostJobModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostJobModel.swift; sourceTree = "<group>"; };
+		2ABF4031E28D3F98A06A18FA /* PosterHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterHome.swift; sourceTree = "<group>"; };
 		3124312F7F371C3CA4F7426D /* PosterAndPushTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterAndPushTests.swift; sourceTree = "<group>"; };
 		3439E32009A906F28410F439 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		351443444120A42D8A7A77A3 /* MyWorkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyWorkView.swift; sourceTree = "<group>"; };
@@ -82,8 +95,10 @@
 		5927893EFAF64DCEDAA815C5 /* RatingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingSheet.swift; sourceTree = "<group>"; };
 		60A7C35015D3E863C95E44E5 /* MyJobsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyJobsView.swift; sourceTree = "<group>"; };
 		69ED83BDC99E682E60CF4EE9 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		6F1EAA5286F8806FD6A2C410 /* JobProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobProgress.swift; sourceTree = "<group>"; };
 		7230B26844CF81A55B6E3B55 /* Multipart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Multipart.swift; sourceTree = "<group>"; };
 		742C83CD6198095BEDADD175 /* JobDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobDetailView.swift; sourceTree = "<group>"; };
+		75A387577F0BD733739908F4 /* WorkerHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerHome.swift; sourceTree = "<group>"; };
 		76B00AFD5C1BA18197E1B707 /* JobsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobsView.swift; sourceTree = "<group>"; };
 		877E9CD707E6083A89DCC2BF /* ProfileEditModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileEditModel.swift; sourceTree = "<group>"; };
 		88C42321A1352F5670E47EFE /* SyncEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngineTests.swift; sourceTree = "<group>"; };
@@ -96,14 +111,19 @@
 		C246412D97FF9CBFD5099E50 /* JobsFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobsFilter.swift; sourceTree = "<group>"; };
 		C4C371B4E0C0239F3C7B55B3 /* PostJobView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostJobView.swift; sourceTree = "<group>"; };
 		CE485E6A7087D99BAC798A15 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		D45893C498607BAF666D4331 /* StepTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepTracker.swift; sourceTree = "<group>"; };
+		D5A0EF646168D27CF2279939 /* HomeHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeHeader.swift; sourceTree = "<group>"; };
+		D6CC3264E69CC168E091069A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DBCD4C01946487CDFC5A642E /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 		DD7BEA97C653B62DB39166D2 /* PosterJobDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterJobDetailView.swift; sourceTree = "<group>"; };
 		DF6E99EE53912A6300218441 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		E0228D373F700B961CB2288B /* Werk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Werk.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E2323153728E8895A49C7AB8 /* LaunchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchView.swift; sourceTree = "<group>"; };
+		E64D56F52133D3AC56DE2C1A /* CurrentJobCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentJobCard.swift; sourceTree = "<group>"; };
 		E65358807D71D556B9AE2B70 /* WerkTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WerkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE01652D7A4FF3735317D548 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		EFD752415E67E789B52F04AA /* TestServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestServer.swift; sourceTree = "<group>"; };
+		F45785C547182D74C22BFEC4 /* TabRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRouter.swift; sourceTree = "<group>"; };
 		FE91C1E05657111D09C75A6C /* DTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DTOs.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -139,6 +159,7 @@
 			isa = PBXGroup;
 			children = (
 				44F28414A7A6851CEF0A07C1 /* FeatureModelTests.swift */,
+				060DB2F53C1AA01DFDED1CC5 /* JobProgressTests.swift */,
 				BD96EDA358AC0FDD3291E246 /* MoneyTests.swift */,
 				3124312F7F371C3CA4F7426D /* PosterAndPushTests.swift */,
 				88C42321A1352F5670E47EFE /* SyncEngineTests.swift */,
@@ -201,6 +222,7 @@
 			isa = PBXGroup;
 			children = (
 				0A1EEB0F8CA4839622025F39 /* AppModel.swift */,
+				F45785C547182D74C22BFEC4 /* TabRouter.swift */,
 				1E8B91D0AF9795016F89E89E /* WerkApp.swift */,
 			);
 			path = App;
@@ -240,6 +262,7 @@
 			isa = PBXGroup;
 			children = (
 				11114403DA95F6FC152EA822 /* Alerts */,
+				DC70487D6C5E0590E142B26A /* Home */,
 				4D4A4739D18E713AE58A57F8 /* Jobs */,
 				4B223F126EA25B1670BF889D /* Launch */,
 				444C6BF04C79A745CEF902ED /* MyWork */,
@@ -287,7 +310,9 @@
 			isa = PBXGroup;
 			children = (
 				8E5CE90E24FF089F7D0F48C2 /* Components.swift */,
+				6F1EAA5286F8806FD6A2C410 /* JobProgress.swift */,
 				06611AA4C1E5361B41120623 /* Money.swift */,
+				D45893C498607BAF666D4331 /* StepTracker.swift */,
 				92CA6050C2F91AC572106147 /* Theme.swift */,
 			);
 			path = DesignSystem;
@@ -308,6 +333,19 @@
 				228AF9AB5901EDD7A4C3F9EF /* Outbox.swift */,
 			);
 			path = Persistence;
+			sourceTree = "<group>";
+		};
+		DC70487D6C5E0590E142B26A /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				E64D56F52133D3AC56DE2C1A /* CurrentJobCard.swift */,
+				D5A0EF646168D27CF2279939 /* HomeHeader.swift */,
+				0BEC8A1CED734BFEED3C257A /* HomeHeroCard.swift */,
+				D6CC3264E69CC168E091069A /* HomeView.swift */,
+				2ABF4031E28D3F98A06A18FA /* PosterHome.swift */,
+				75A387577F0BD733739908F4 /* WorkerHome.swift */,
+			);
+			path = Home;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -406,9 +444,14 @@
 				75BF0F2602B6B37D00FE6268 /* AppModel.swift in Sources */,
 				2D3D2B8C2B8157FB9012E1FF /* ApplicantsModel.swift in Sources */,
 				CAB5086FFA4C0D43C5040910 /* Components.swift in Sources */,
+				75FBC35B3C869C47789147E2 /* CurrentJobCard.swift in Sources */,
 				2ACD157577DC8EDBF577935E /* DTOs.swift in Sources */,
 				4288E47A2EBE657ED2462F3C /* FilterSheet.swift in Sources */,
+				3D13B54AF4CFFE494EB06A67 /* HomeHeader.swift in Sources */,
+				9BBA1EBFEDA41F1C9149ACE5 /* HomeHeroCard.swift in Sources */,
+				583DDA2AF1BF39EA4FB1586D /* HomeView.swift in Sources */,
 				6DCEBF2A846C07C7F78F87E2 /* JobDetailView.swift in Sources */,
+				45FDAC3D8DD3F247D51AF710 /* JobProgress.swift in Sources */,
 				6C20874214B81A9A1DAE74F2 /* JobsFilter.swift in Sources */,
 				C9BE0EF56CC49CE8A859A3B4 /* JobsView.swift in Sources */,
 				DB651B2E9BFBACE30C7E18C4 /* LaunchView.swift in Sources */,
@@ -421,6 +464,7 @@
 				3797C28FAB9FA9AEAE2F0FFD /* Outbox.swift in Sources */,
 				CAEE022EA99C951148DE8A78 /* PostJobModel.swift in Sources */,
 				1F562FECB25A4FB99EA18A05 /* PostJobView.swift in Sources */,
+				DD77BA9B97BBB2ABE859B36D /* PosterHome.swift in Sources */,
 				7E721E3DDCEF1F8918181633 /* PosterJobDetailView.swift in Sources */,
 				216920839447269CCD42DEFF /* ProfileEditModel.swift in Sources */,
 				19044B90CD5B50AB785E2350 /* ProfileView.swift in Sources */,
@@ -428,11 +472,14 @@
 				767BD62775FF7C34201E9882 /* RatingSheet.swift in Sources */,
 				092A0DA17484B69DF3CE9114 /* SessionStore.swift in Sources */,
 				E4B2C9FEBC1AD0CC2DE8C8BC /* SignInView.swift in Sources */,
+				D811D3D80D73843EA6E88723 /* StepTracker.swift in Sources */,
 				75F51C8689133704527B916D /* SyncEngine.swift in Sources */,
+				FCB95E4106C704425529B1F3 /* TabRouter.swift in Sources */,
 				B9B35CB2D4FBC6F6ABD806FE /* Theme.swift in Sources */,
 				98207463592677B826BB604F /* VerificationModel.swift in Sources */,
 				78AA09105235D8A5FA88E8E7 /* VerificationView.swift in Sources */,
 				DF16F79928F943A5C7A67D51 /* WerkApp.swift in Sources */,
+				21955B366ADE83CF770ECDA7 /* WorkerHome.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -441,6 +488,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A7EB0C1315E8931CF2AED9C2 /* FeatureModelTests.swift in Sources */,
+				083594B6670D802F15D9BEEB /* JobProgressTests.swift in Sources */,
 				2BD94FFE7E8AE99F0AC317AC /* MoneyTests.swift in Sources */,
 				F2C096A43BE6EEEF4452F8D2 /* PosterAndPushTests.swift in Sources */,
 				164578E965E7F26263D9468E /* SyncEngineTests.swift in Sources */,

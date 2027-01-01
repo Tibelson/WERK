@@ -23,29 +23,31 @@ export function RatingForm({
 
   if (state.ok) {
     return (
-      <p role="status" className="text-sm text-ok">
+      <p role="status" className="text-sm font-medium text-ok">
         {state.ok}
       </p>
     );
   }
 
   return (
-    <form action={action} className="max-w-md space-y-4">
+    <form action={action} className="card space-y-4 p-4">
       <input type="hidden" name="agreement_id" value={agreementId} />
       <input type="hidden" name="idempotency_key" value={idempotencyKey} />
 
       <fieldset aria-describedby={state.field === 'stars' ? 'stars-error' : undefined}>
-        <legend className="text-sm font-medium text-paper">How did the worker do?</legend>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <legend className="text-sm font-medium text-ink">How did the worker do?</legend>
+        <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-2">
           {LABELS.map((label, i) => {
             const n = i + 1;
             return (
               <label
                 key={n}
-                className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-[14px] border border-charcoal bg-surface px-3 py-2 text-sm text-paper has-[:checked]:border-2 has-[:checked]:border-copper has-[:checked]:font-bold has-[:checked]:text-copper has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-copper"
+                className="flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-input border border-field bg-page p-2 tabular-nums text-ink has-[:checked]:border-2 has-[:checked]:border-ink has-[:checked]:font-bold has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
               >
                 <input type="radio" name="stars" value={n} required className="sr-only" />
-                <span aria-hidden="true">{'★'.repeat(n)}</span>
+                <span aria-hidden="true">
+                  {n} <span className="text-copper">★</span>
+                </span>
                 <span className="sr-only">
                   {n} {n === 1 ? 'star' : 'stars'}: {label}
                 </span>
@@ -57,7 +59,7 @@ export function RatingForm({
       </fieldset>
 
       <div>
-        <label htmlFor="comment" className="block text-sm font-medium text-paper">
+        <label htmlFor="comment" className="block text-sm font-medium text-ink">
           Comment (optional)
         </label>
         <textarea
@@ -67,7 +69,7 @@ export function RatingForm({
           maxLength={500}
           aria-invalid={state.field === 'comment' || undefined}
           aria-describedby={state.field === 'comment' ? 'comment-error' : undefined}
-          className="field text-sm"
+          className="field mt-1.5"
         />
         <FieldError id="comment-error" show={state.field === 'comment'} message={state.error} />
       </div>
@@ -75,13 +77,13 @@ export function RatingForm({
       <button
         type="submit"
         disabled={pending}
-        className="btn-primary text-sm"
+        className="btn-primary"
       >
         {pending ? 'Saving…' : 'Send rating'}
       </button>
 
       {state.error && !state.field ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm font-medium text-danger">
           {state.error}
         </p>
       ) : null}

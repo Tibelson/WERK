@@ -16,14 +16,14 @@ Read `.claude/rules/ios.md` and `docs/apple.md` §3–4 first. **Do not port the
 ## HIG mapping (the Android equivalent is wrong here)
 | Need | Use |
 |---|---|
-| Main nav | `TabView` with SF Symbols |
+| Main nav | `TabPages` with one `WerkTabBar`; `.werkTabBarSpace()` on each root page |
 | Header | `.navigationTitle` + `.navigationBarTitleDisplayMode(.large)` |
 | Primary action | Toolbar `+` button, top-right — **not** a FAB |
-| Filters | `.searchable` + a Filter sheet with a `Form` |
+| Filters | `WerkSearchField` + a Filter sheet with a `Form` |
 | Multi-step form | `NavigationStack` pushes + `Form` sections |
 | Confirmation | `.confirmationDialog` |
 | Feedback | Inline status + `.sensoryFeedback` — **not** a snackbar |
-| Destructive | `role: .destructive` + swipe actions |
+| Destructive | `role: .destructive`, `.werkSecondary(.danger)`, a dialog first |
 | Refresh | `.refreshable { await sync() }` |
 
 Icons are SF Symbols (`briefcase`, `checkmark.seal.fill`, `exclamationmark.bubble`).

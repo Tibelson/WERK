@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { ErrorState } from '@/components/ui/States';
 import { deleteAccount, type DeleteAccountState } from '../actions';
 
 /**
@@ -17,11 +18,16 @@ export function DeleteAccountForm() {
     <form action={action} className="contents">
       <input type="hidden" name="confirm" value="delete" />
       {state.error ? (
-        <p role="alert" className="card w-full border border-danger/40 px-4 py-3 text-sm text-danger">
-          {state.error}
-        </p>
+        <div className="w-full">
+          <ErrorState message={state.error} />
+        </div>
       ) : null}
-      <button type="submit" disabled={pending} aria-live="polite" className="btn-danger-fill text-sm">
+      <button
+        type="submit"
+        disabled={pending}
+        aria-live="polite"
+        className="btn-danger-fill w-full sm:w-auto"
+      >
         {pending ? 'Deleting…' : 'Delete my account'}
       </button>
     </form>

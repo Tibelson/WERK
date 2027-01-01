@@ -15,6 +15,9 @@ final class AppModel {
     private(set) var isSyncing = false
     private(set) var lastReport: SyncReport?
     private(set) var lastSyncedAt: Date?
+    /// The clock every card reads for "Tomorrow" and "Upcoming". It moves with
+    /// each sync, so also when the app comes back to the front.
+    private(set) var now = Date.now
 
     let container: ModelContainer
     let api: APIClient
@@ -89,7 +92,17 @@ final class AppModel {
         if session != nil { Task { await push.register(with: api) } }
     }
 
+    /// Runs to the end even if the caller is cancelled: SwiftUI cancels a
+    /// pull-to-refresh when the page redraws, and a cancelled request would
+    /// read as "Can't reach WERK".
     func sync() async {
+        await Task { await runSync() }.value
+    }
+
+    func tick() { now = .now }
+
+    private func runSync() async {
+        tick()
         guard let userId = session?.userId else { return }
         isSyncing = true
         defer { isSyncing = false }

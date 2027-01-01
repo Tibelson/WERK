@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.werk.R
 import com.werk.core.ui.theme.WerkPrimaryButton
 import com.werk.core.ui.theme.WerkColors
-import com.werk.core.ui.theme.Surface
 import com.werk.core.money.Money
 import java.time.Instant
 import java.time.ZoneId
@@ -47,7 +46,7 @@ fun OfflineBanner(lastUpdatedMillis: Long?, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .background(Surface)
+            .background(WerkColors.pendingSoft)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -140,6 +139,8 @@ fun paySpoken(pesewas: Long, unit: String): String {
 }
 
 private val clockFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+private val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.UK)
+private val weekdayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 private val whenFmt = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.UK)
 
 fun formatClock(millis: Long): String =
@@ -148,3 +149,22 @@ fun formatClock(millis: Long): String =
 /** ISO-8601 instant → "Sat 12 Dec, 08:00" in the phone's zone (Ghana is UTC). */
 fun formatWhen(iso: String): String =
     runCatching { whenFmt.format(Instant.parse(iso).atZone(ZoneId.systemDefault())) }.getOrDefault(iso)
+
+/** "08:00" in the phone's zone. */
+fun formatClock(at: Instant): String = clockFmt.format(at.atZone(ZoneId.systemDefault()))
+
+/** "12 Dec" in the phone's zone. */
+fun formatShortDay(at: Instant): String = dayFmt.format(at.atZone(ZoneId.systemDefault()))
+
+/** "Today", "Tomorrow" or "Sat 12 Dec". [now] is the clock the screen was drawn with. */
+@Composable
+fun dayText(at: Instant, now: Instant): String {
+    val zone = ZoneId.systemDefault()
+    val day = at.atZone(zone).toLocalDate()
+    val today = now.atZone(zone).toLocalDate()
+    return when (day) {
+        today -> stringResource(R.string.post_today)
+        today.plusDays(1) -> stringResource(R.string.post_tomorrow)
+        else -> weekdayFmt.format(at.atZone(zone))
+    }
+}

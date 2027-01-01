@@ -67,13 +67,13 @@ export function LoadMore({
   noun?: string;
 }) {
   return (
-    <div className="mt-4 flex flex-col items-center gap-2">
+    <div className="mt-5 flex flex-col items-center gap-2">
       {hasMore ? (
         <button
           type="button"
           onClick={onLoadMore}
           disabled={pending}
-          className="btn-secondary text-sm"
+          className="btn-secondary w-full sm:w-auto"
         >
           {pending ? 'Loading…' : 'Load more'}
         </button>
@@ -88,7 +88,7 @@ export function LoadMore({
               : `${lastAdded} more ${noun} loaded.${hasMore ? '' : ' That is all of them.'}`}
       </p>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm font-medium text-danger">
           {error}
         </p>
       ) : null}

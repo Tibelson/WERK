@@ -3,17 +3,25 @@ package com.werk.feature.mywork
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.werk.core.data.WerkRepository
+import com.werk.core.data.nowTicker
 import com.werk.core.database.AgreementEntity
 import com.werk.core.database.ApplicationWithJob
 import com.werk.core.database.OpStatus
 import com.werk.core.database.OpType
 import com.werk.core.database.OutboxOp
+import com.werk.core.ui.JobProgress
+import com.werk.core.ui.NextAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** What a card offers: [main] is the next step and gets the ink button, [others] are outlined. */
+data class CardSteps(val main: NextAction? = null, val others: List<NextAction> = emptyList())
 
 data class AgreementCard(
     val agreement: AgreementEntity,
@@ -26,6 +34,22 @@ data class AgreementCard(
 
     /** canRate comes from the server (both confirmed, not yet rated); hide it while a rating is queued. */
     val showRate: Boolean get() = agreement.canRate && !isPending(OpType.RATE) && rejected.none { it.type == OpType.RATE }
+
+    val pendingTypes: Set<String> get() = pending.map { it.type }.toSet()
+
+    /** An open report, sent or still queued, is enough: there is nothing more to report. */
+    val canReport: Boolean get() = !agreement.hasOpenReport && !isPending(OpType.REPORT)
+
+    /**
+     * The shared next steps. A poster may also say they paid before confirming the work, or while a report is
+     * open; that is never the next step, so it is never the main one.
+     */
+    fun steps(isPoster: Boolean): CardSteps {
+        val next = JobProgress.nextActions(agreement, !isPoster, pendingTypes, rejected.map { it.type }.toSet())
+        val paidEarly = isPoster && NextAction.RecordPayment !in next &&
+            agreement.posterMarkedPaidAt == null && !isPending(OpType.PAID)
+        return CardSteps(next.firstOrNull(), next.drop(1) + if (paidEarly) listOf(NextAction.RecordPayment) else emptyList())
+    }
 }
 
 data class MyWorkUiState(
@@ -37,21 +61,25 @@ data class MyWorkUiState(
     val isLoading: Boolean = true,
     /** The same cards, seen from the poster's side (different labels and actions). */
     val isPoster: Boolean = false,
+    val now: Instant = Instant.EPOCH,
+    /** False until this phone has loaded once: an empty list then says nothing about the user's work. */
+    val hasSynced: Boolean = false,
 )
 
 class MyWorkViewModel(
     private val repo: WerkRepository,
     online: Flow<Boolean>,
     private val isPoster: Boolean = false,
+    now: Flow<Long> = nowTicker(System::currentTimeMillis),
+    synced: Flow<Boolean> = repo.lastUpdated().map { it != null },
 ) : ViewModel() {
 
-    val state: StateFlow<MyWorkUiState> = combine(
+    private val work: Flow<MyWorkUiState> = combine(
         repo.myApplications(),
         repo.myAgreements(),
         repo.outbox(),
-        online,
-        repo.lastUpdated(),
-    ) { apps, agreements, outbox, isOnline, last ->
+        now,
+    ) { apps, agreements, outbox, millis ->
         val byTarget = outbox.groupBy { it.targetId }
         val cards = agreements.map { a ->
             val ops = byTarget[a.id].orEmpty()
@@ -61,11 +89,14 @@ class MyWorkViewModel(
             applications = apps,
             upcoming = cards.filterNot { it.agreement.isComplete },
             completed = cards.filter { it.agreement.isComplete },
-            isOffline = !isOnline,
-            lastUpdated = last,
             isLoading = false,
             isPoster = isPoster,
+            now = Instant.ofEpochMilli(millis),
         )
+    }
+
+    val state: StateFlow<MyWorkUiState> = combine(work, online, repo.lastUpdated(), synced) { w, isOnline, last, done ->
+        w.copy(isOffline = !isOnline, lastUpdated = last, hasSynced = done)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MyWorkUiState(isPoster = isPoster))
 
     init { repo.syncNow() }

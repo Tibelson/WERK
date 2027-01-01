@@ -1,10 +1,17 @@
 import { messageForError, asApiError } from '@/lib/api/client';
 import { authedApi } from '@/lib/api/server';
 import { EmptyState, ErrorState } from '@/components/ui/States';
+import { FilterTabs } from '../FilterTabs';
 import { VerificationList } from './VerificationList';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'ID queue — WERK admin' };
+
+const TABS = [
+  { key: 'pending', label: 'Pending' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
+] as const;
 
 export default async function VerificationQueuePage({
   searchParams,
@@ -19,36 +26,15 @@ export default async function VerificationQueuePage({
     params: { query: { status } },
   });
 
-  const tabs = [
-    { key: 'pending', label: 'Pending' },
-    { key: 'approved', label: 'Approved' },
-    { key: 'rejected', label: 'Rejected' },
-  ] as const;
-
   return (
     <>
-      <h1 className="display text-2xl">ID verification queue</h1>
-      <p className="mb-4 mt-1 text-sm text-muted">
+      <h1 className="display text-[1.75rem]">ID verification queue</h1>
+      <p className="mb-5 mt-1 max-w-prose text-sm text-muted">
         Check that the photo matches the ID type and is readable. Every decision is recorded with
         your name.
       </p>
 
-      <nav aria-label="Filter by status" className="mb-4 flex gap-1 border-b border-charcoal">
-        {tabs.map((t) => (
-          <a
-            key={t.key}
-            href={`/admin/verifications?status=${t.key}`}
-            aria-current={status === t.key ? 'page' : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
-              status === t.key
-                ? 'border-copper text-copper'
-                : 'border-transparent text-muted hover:text-paper'
-            }`}
-          >
-            {t.label}
-          </a>
-        ))}
-      </nav>
+      <FilterTabs path="/admin/verifications" tabs={TABS} active={status} />
 
       {error || !data ? (
         <ErrorState

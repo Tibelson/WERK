@@ -1,113 +1,214 @@
 import SwiftData
 import SwiftUI
 
+/// One job, from any list. The stack that pushes it also needs a destination
+/// for `AgreementRoute`, for "Open agreement".
 struct JobDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var jobs: [Job]
     @Query private var applications: [JobApplication]
-    @State private var applyError: String?
+    @Query private var profiles: [UserProfile]
+    @Query private var agreements: [Agreement]
+    @Query private var queued: [OutboxOp]
     @State private var applied = 0
 
     init(jobId: String) {
         _jobs = Query(filter: #Predicate<Job> { $0.id == jobId })
         _applications = Query(filter: #Predicate<JobApplication> { $0.jobId == jobId },
                               sort: \JobApplication.createdAt, order: .reverse)
+        _agreements = Query(filter: #Predicate<Agreement> { $0.jobId == jobId })
     }
 
-    /// The application that counts: anything except one the server refused.
-    private var current: JobApplication? { applications.first }
+    /// The latest one counts: applying again replaces one the server refused.
+    private var application: JobApplication? { applications.first }
+
+    private var agreement: Agreement? { agreements.first { $0.id == application?.agreementId } }
+
+    private var isVerifiedWorker: Bool {
+        profiles.first { $0.id == app.session?.userId }?.tier == .idVerified
+    }
 
     var body: some View {
         Group {
             if let job = jobs.first {
-                content(job)
+                page(job)
             } else {
-                ContentUnavailableView("Job not found", systemImage: "briefcase",
-                                       description: Text("It may have been removed."))
+                WerkPage {
+                    EmptyCard(icon: "briefcase", title: "Job not found", message: "It may have been removed.")
+                }
             }
         }
+        .navigationTitle("Job")
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.success, trigger: applied)
     }
 
-    private func content(_ job: Job) -> some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(job.title).font(.title2.weight(.heavy).width(.expanded))
-                    PayText(pesewas: job.payPesewas, unit: job.payUnit)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color.werkCopper)
-                    if job.posterVerified { VerifiedBadge() }
+    private func page(_ job: Job) -> some View {
+        WerkPage(spacing: 20) {
+            JobHeader(job: job, status: agreement.map {
+                JobProgress.status(of: $0, isWorker: true, now: app.now, pending: queued.typesByEntity[$0.id] ?? [])
+            }
+                ?? application?.displayStatus ?? Availability(job).status)
+            if let application {
+                let steps = JobProgress.steps(for: application, agreement: agreement)
+                if !steps.isEmpty { StepTracker(steps: steps) }
+                // Once it is sent, the tracker says who it waits for.
+                if application.syncState != .synced, let detail = application.statusDetail {
+                    let status = application.displayStatus
+                    StatusLabel(text: detail, systemImage: status.icon, tone: status.tone)
                 }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
             }
-            Section("Details") {
-                LabeledContent("When", value: job.startsAt.jobTime)
-                if let minutes = job.durationMinutes {
-                    LabeledContent("How long", value: Duration.seconds(minutes * 60)
-                        .formatted(.units(allowed: [.hours, .minutes], width: .wide)))
-                }
-                LabeledContent("Where", value: [job.area, job.landmark].compactMap { $0 }.joined(separator: " · "))
-                LabeledContent("Places left", value: "\(job.slotsRemaining) of \(job.slots)")
-                LabeledContent("Category", value: job.category.capitalized)
-                if let poster = job.posterName { LabeledContent("Posted by", value: poster) }
-                if let code = job.shortCode { ShortCodeRow(code: code) }
-            }
-            if let text = job.jobDescription, !text.isEmpty {
-                Section("About the job") { Text(text) }
-            }
-            if let text = job.requirements, !text.isEmpty {
-                Section("You'll need") { Text(text) }
-            }
+            details(job)
             if job.requiresVerifiedWorker {
-                Section {
-                    Label("Only verified workers can be accepted for this job.", systemImage: "person.badge.shield.checkmark")
+                StatusLabel(text: "Only verified workers can be accepted for this job.",
+                            systemImage: "person.badge.shield.checkmark",
+                            tone: isVerifiedWorker ? .neutral : .pending)
+                    .werkCard()
+            }
+            if let text = job.jobDescription, !text.isEmpty { TextCard(title: "About the job", text: text) }
+            if let text = job.requirements, !text.isEmpty { TextCard(title: "What you'll need", text: text) }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { NextStepBar(job: job, application: application) { applied += 1 } }
+        .sensoryFeedback(.success, trigger: applied)
+        // Applying brings in the tracker and changes the bar.
+        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0), value: application?.id)
+    }
+
+    private func details(_ job: Job) -> some View {
+        TintedCard(title: "Job details", icon: "briefcase.fill") {
+            DetailRow("When", job.startsAt.jobTime)
+            if let minutes = job.durationMinutes { DetailRow("How long", minutes.asDuration) }
+            DetailRow("Where", [job.area, job.landmark].compactMap { $0 }.joined(separator: " · "))
+            DetailRow("Places left", "\(job.slotsRemaining) of \(job.slots)")
+            DetailRow("Kind of work", job.category.capitalized)
+            // The server can say a poster is verified without sending the name.
+            if job.givenPosterName != nil || job.posterVerified {
+                DetailRow(label: "Posted by") {
+                    VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 6) {
+                        if let name = job.givenPosterName { Text(name) }
+                        if job.posterVerified { VerifiedBadge() }
+                    }
                 }
             }
         }
-        .werkBackground()
-        .safeAreaInset(edge: .bottom) { applyBar(job) }
+    }
+}
+
+/// Whether a worker can still apply: the job is open and has a place left.
+private enum Availability {
+    case open, filled, closed
+
+    init(_ job: Job) {
+        switch job.status {
+        case "open": self = job.slotsRemaining == 0 ? .filled : .open
+        case "filled": self = .filled
+        default: self = .closed
+        }
     }
 
-    @ViewBuilder private func applyBar(_ job: Job) -> some View {
-        VStack(spacing: 8) {
-            if let current, current.syncState != .failed {
-                let status = current.displayStatus
-                StatusLabel(text: status.text, systemImage: status.icon, tint: status.tint)
-                if current.syncState == .pending {
-                    Text(SyncCopy.pending).font(.footnote).foregroundStyle(.secondary)
+    var status: JobStatus {
+        switch self {
+        case .open: JobStatus(text: "Open", icon: "checkmark.circle", tone: .info)
+        case .filled: JobStatus(text: "Filled", icon: "person.2.fill", tone: .neutral)
+        case .closed: JobStatus(text: "Closed", icon: "xmark.circle", tone: .neutral)
+        }
+    }
+
+    /// Why Apply is off.
+    var reason: String? {
+        switch self {
+        case .open: nil
+        case .filled: "All places are filled."
+        case .closed: "This job is closed."
+        }
+    }
+}
+
+/// Category, code and status in one row, then the title and the pay.
+private struct JobHeader: View {
+    let job: Job
+    let status: JobStatus
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    identity
+                    Spacer(minLength: 8)
+                    StatusChip(status)
                 }
-            } else {
-                if let current, current.syncState == .failed {
-                    let status = current.displayStatus
-                    StatusLabel(text: status.text, systemImage: status.icon, tint: status.tint)
+                VStack(alignment: .leading, spacing: 12) {
+                    identity
+                    StatusChip(status)
                 }
-                if let applyError {
-                    Text(applyError).font(.footnote).foregroundStyle(Color.werkDanger)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(job.title).font(.title2.bold()).foregroundStyle(Color.werkInk)
+                    .accessibilityAddTraits(.isHeader)
+                PayHeadline(pesewas: job.payPesewas, unit: job.payUnit)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var identity: some View {
+        HStack(spacing: 12) {
+            CircleIcon(systemImage: JobCategory.icon(for: job.category), size: 56)
+            if let code = job.shortCode { JobCodeLabel(code: code) }
+        }
+    }
+}
+
+/// The poster's own words.
+private struct TextCard: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(text).font(.subheadline)
+        }
+        .foregroundStyle(Color.werkInk)
+        .fixedSize(horizontal: false, vertical: true)
+        .werkCard()
+    }
+}
+
+/// Always under the thumb: apply, or open the agreement. No bar when there is
+/// nothing to do.
+private struct NextStepBar: View {
+    @Environment(AppModel.self) private var app
+    let job: Job
+    let application: JobApplication?
+    /// The page plays the haptic: this bar is gone by then.
+    let onApplied: () -> Void
+    @State private var applyError: String?
+
+    /// Not applied yet, or the server refused the last try.
+    private var canApply: Bool { application == nil || application?.syncState == .failed }
+
+    var body: some View {
+        if application?.agreementId != nil || canApply {
+            WerkBottomBar(error: applyError, hint: canApply ? Availability(job).reason : nil) {
+                if let id = application?.agreementId {
+                    NavigationLink("Open agreement", value: AgreementRoute(id: id)).buttonStyle(.werkPrimary)
+                } else if canApply {
+                    Button(action: apply) { Label("Apply", systemImage: "paperplane") }
+                        .buttonStyle(.werkPrimary)
+                        .disabled(Availability(job) != .open)
                 }
-                Button {
-                    apply(job)
-                } label: {
-                    Text("Apply")
-                }
-                .buttonStyle(.werkPrimary)
-                .disabled(job.status != "open" || job.slotsRemaining == 0)
             }
         }
-        .multilineTextAlignment(.center)
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(.bar)
     }
 
-    private func apply(_ job: Job) {
+    private func apply() {
         do {
-            if let failed = current, failed.syncState == .failed { try app.outbox.dismiss(failed) }
+            if let application, application.syncState == .failed { try app.outbox.dismiss(application) }
             try app.outbox.apply(toJob: job.id)
             applyError = nil
-            applied += 1
+            onApplied()
             Task { await app.sync() }
         } catch {
             applyError = "Couldn't save your application on this phone. Try again."

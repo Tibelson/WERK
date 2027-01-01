@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatMoney, formatPay, describePay, parseCedisToPesewas } from './money';
+import { formatMoney, formatPer, describePay, parseCedisToPesewas } from './money';
 
 describe('formatMoney', () => {
   it('renders whole cedis with two decimals', () => {
@@ -25,11 +25,11 @@ describe('formatMoney', () => {
   });
 });
 
-describe('formatPay', () => {
-  it('appends the unit', () => {
-    expect(formatPay(8000, 'shift')).toBe('GHS 80.00/shift');
-    expect(formatPay(1500, 'hour')).toBe('GHS 15.00/hr');
-    expect(formatPay(5000, 'task')).toBe('GHS 50.00/task');
+describe('formatPer', () => {
+  it('names the unit the pay is for', () => {
+    expect(formatPer('shift')).toBe('/ shift');
+    expect(formatPer('hour')).toBe('/ hour');
+    expect(formatPer('task')).toBe('/ task');
   });
 });
 

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sign in, profile, ID verification and agent screens. -->
+<resources>
+    <!-- Sign in -->
+    <string name="signin_role_worker_detail">Find short jobs and get hired.</string>
+    <string name="signin_role_poster_short">Hire help</string>
+    <string name="signin_role_poster_detail">Post jobs and hire workers.</string>
+    <string name="signin_phone_note">We\'ll send a 6-digit code by SMS.</string>
+    <string name="signin_code_title">Enter the code</string>
+
+    <!-- Profile -->
+    <string name="profile_add_name">Add your name</string>
+    <string name="profile_jobs_completed">Jobs completed</string>
+    <string name="profile_rating_short">%1$.1f of 5</string>
+    <string name="profile_rating_new">No ratings yet</string>
+    <string name="profile_details">Your details</string>
+    <string name="profile_not_loaded">Your profile isn\'t on this phone yet. Connect to the internet and tap Sync now.</string>
+    <string name="profile_verify_title">Verify your ID</string>
+    <string name="profile_verify_worker">Verified workers can be hired for jobs that need a verified worker.</string>
+    <string name="profile_verify_poster">Verified posters get a badge workers can trust.</string>
+    <string name="profile_verify_other">An admin checks your ID, usually within a day.</string>
+    <string name="profile_verify_start">Start</string>
+    <string name="profile_verify_start_cd">Start ID verification</string>
+    <string name="profile_sync">Sync</string>
+    <string name="profile_network">Network</string>
+    <string name="profile_online">Online</string>
+    <string name="profile_offline">Offline</string>
+    <string name="profile_last_updated">Last updated</string>
+    <string name="profile_never">Never</string>
+
+    <!-- Verification -->
+    <string name="verify_consent_heading">Your consent</string>
+    <string name="verify_photo_tip">The whole card, flat, in good light, with the text readable.</string>
+    <string name="verify_need_number">Enter your ID number.</string>
+    <string name="verify_need_photo">Add a photo of your ID.</string>
+
+    <!-- Agent -->
+    <string name="agent_empty_title">No workers registered yet</string>
+    <string name="agent_empty_message">Registration works without internet.</string>
+    <string name="agent_load_failed">Can\'t load your workers</string>
+</resources>

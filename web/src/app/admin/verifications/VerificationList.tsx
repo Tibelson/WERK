@@ -25,7 +25,7 @@ export function VerificationList({
   if (list.items.length === 0) return empty;
   return (
     <>
-      <ul>
+      <ul role="list" className="space-y-3">
         {list.items.map((item) => (
           <VerificationRow key={item.id} item={item} />
         ))}

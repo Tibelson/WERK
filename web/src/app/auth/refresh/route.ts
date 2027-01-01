@@ -58,9 +58,9 @@ export async function GET(req: NextRequest) {
     // Keep the cookies: the refresh token may still be good once WERK is reachable.
     return new NextResponse(
       '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
-        '<title>WERK</title><body style="background:#060708;color:#e9e9e9;font-family:system-ui,sans-serif;padding:2rem">' +
+        '<title>WERK</title><body style="background:#ffffff;color:#0b0b0c;font-family:system-ui,sans-serif;padding:2rem">' +
         '<h1 style="font-size:1.25rem">Could not reach WERK</h1>' +
-        `<p>Check your connection, then <a style="color:#d5854d" href="${encodeURI(next)}">try again</a>.</p>`,
+        `<p>Check your connection, then <a style="color:#0b0b0c" href="${encodeURI(next)}">try again</a>.</p>`,
       {
         status: 503,
         headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },

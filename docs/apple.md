@@ -29,10 +29,10 @@
 
 | Element | Android (Material 3) | iOS (HIG) |
 |---|---|---|
-| Main navigation | Bottom `NavigationBar` | `TabView` (tab bar) with SF Symbols |
+| Main navigation | Floating pill bar (`WerkNavBar`) | One floating pill bar (`WerkTabBar`) over `TabPages` and SF Symbols |
 | Screen header | `TopAppBar` | Large title `.navigationTitle` + `.navigationBarTitleDisplayMode(.large)` |
 | Primary action "Post a job" | Extended FAB | Toolbar **+** button (top-right) |
-| Filters | `FilterChip` row | `.searchable` + a **Filter** sheet or `Menu` / segmented `Picker` |
+| Filters | `FilterChip` row | Search pill with a **Filter** button (sheet) + category pills |
 | Multi-step form | Custom wizard with back gesture | `NavigationStack` pushes; `Form` with sections |
 | Confirmation | Dialog | `.confirmationDialog` (action sheet) |
 | Feedback | Snackbar | Inline status + haptic (`.sensoryFeedback`) |
@@ -44,7 +44,14 @@
 ## 4. Screens
 
 ```
-TabView: [Jobs (briefcase)] [My Work (checklist)] [Alerts (bell)] [Profile (person.crop.circle)]
+Worker: [Home (house)] [Jobs (briefcase)] [My Work (checklist)] [Profile (person.crop.circle)]
+Poster: [Home] [My Jobs (briefcase)] [Profile]
+Alerts open from the bell on Home.
+
+Home
+  - Hello + area, bell with an unread dot
+  - Ink card: pay recorded as received (worker) or paid (poster). A record, never a balance
+  - Current job with its tracker; jobs for you / your jobs
 
 Onboarding (full-screen cover)
   - Phone → OTP (textContentType(.oneTimeCode) gives QuickType autofill from SMS)
@@ -53,7 +60,7 @@ Onboarding (full-screen cover)
 
 Jobs
   - NavigationStack, large title "Jobs"
-  - .searchable("Search jobs") + toolbar "Filter" → sheet with Form (category, area, date, min pay)
+  - Search pill (title, area, job code) + Filter → sheet with Form (category, area, min pay)
   - List rows: title, pay, area · date, checkmark.seal.fill if verified
   - Offline: a small banner at the top of the list "Offline · updated 10:42"
   - .refreshable { await sync() } (pull to refresh)

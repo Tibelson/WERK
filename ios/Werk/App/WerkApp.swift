@@ -15,8 +15,8 @@ struct WerkApp: App {
         WindowGroup {
             RootView()
                 .environment(app)
-                .tint(.werkCopper)
-                .preferredColorScheme(.dark)
+                .tint(.werkInk)
+                .preferredColorScheme(.light)
                 .task { app.start() }
         }
         .modelContainer(app.container)
@@ -54,29 +54,56 @@ struct RootView: View {
     }
 }
 
-/// apple.md §4. Workers: Jobs · My Work · Alerts · Profile. Posters: My Jobs
-/// · Alerts · Profile (their hires live under each job). Agent mode is
-/// Android-only by design.
+/// Workers: Home · Jobs · My Work · Profile. Posters: Home · My Jobs · Profile
+/// (their hires live under each job). Alerts open from the bell on Home. Agent
+/// mode is Android-only by design.
 struct MainTabs: View {
     let isPoster: Bool
-    @Query(filter: #Predicate<AlertItem> { !$0.isRead }) private var unread: [AlertItem]
+    @State private var router = TabRouter()
+    @State private var bottomInset: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var tabs: [TabRouter.Tab] { isPoster ? [.home, .jobs, .profile] : [.home, .jobs, .work, .profile] }
 
     var body: some View {
-        TabView {
-            if isPoster {
-                MyJobsView()
-                    .tabItem { Label("My Jobs", systemImage: "briefcase") }
-            } else {
-                JobsView()
-                    .tabItem { Label("Jobs", systemImage: "briefcase") }
-                MyWorkView()
-                    .tabItem { Label("My Work", systemImage: "checklist") }
+        @Bindable var router = router
+        ZStack {
+            TabPages(tabs: tabs) { tab in
+                switch tab {
+                case .home: HomeView()
+                case .jobs: if isPoster { MyJobsView() } else { JobsView() }
+                case .work: MyWorkView()
+                case .profile: ProfileView()
+                }
             }
-            AlertsView()
-                .tabItem { Label("Alerts", systemImage: "bell") }
-                .badge(unread.count)
-            ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
+            bar
         }
+        .environment(router)
+        .sheet(isPresented: $router.isPostingJob) { PostJobView { router.openJobs() } }
+        .task {
+            // After the launch animation (about 2 s), so neither slows the other.
+            try? await Task.sleep(for: .seconds(2.5))
+            await router.warmUp(tabs)
+        }
+    }
+
+    /// Above the pages, not inside them: it stays put while they change, and
+    /// steps aside when one of them opens a detail.
+    private var bar: some View {
+        VStack {
+            Spacer()
+            WerkTabBar()
+                // Phones with a home button have no inset to keep it off the edge.
+                .padding(.bottom, bottomInset > 0 ? 0 : 10)
+                .offset(y: router.showsBar || reduceMotion ? 0 : 110)
+                .opacity(router.showsBar ? 1 : 0)
+                .animation(.spring(duration: 0.38, bounce: 0), value: router.showsBar)
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        // The keyboard covers the bar instead of lifting it.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .allowsHitTesting(router.showsBar)
+        .accessibilityHidden(!router.showsBar)
     }
 }

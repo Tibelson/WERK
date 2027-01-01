@@ -10,12 +10,6 @@ export type PayUnit = components['schemas']['PayUnit'];
 
 const PESEWAS_PER_CEDI = 100;
 
-const UNIT_SHORT: Record<PayUnit, string> = {
-  hour: 'hr',
-  shift: 'shift',
-  task: 'task',
-};
-
 const UNIT_SPOKEN: Record<PayUnit, string> = {
   hour: 'per hour',
   shift: 'per shift',
@@ -38,16 +32,19 @@ export function formatMoney(pesewas: number): string {
   return negative ? `-${body}` : body;
 }
 
-/** `8000, 'shift'` → `"GHS 80.00/shift"`. For list rows, where space is tight. */
-export function formatPay(pesewas: number, unit: PayUnit): string {
-  return `${formatMoney(pesewas)}/${UNIT_SHORT[unit]}`;
+/**
+ * `'shift'` → `"/ shift"`, for after the amount: `GHS 80.00 / shift`. Separate
+ * from it because `Pay` sets the amount in bold and the unit in muted.
+ */
+export function formatPer(unit: PayUnit): string {
+  return `/ ${unit}`;
 }
 
 /**
  * Screen-reader text. `8000, 'shift'` → `"80 Ghana cedis per shift"`.
  *
- * "GHS 80.00/shift" is read aloud as letters and punctuation, which is useless.
- * Every pay figure needs this on an `aria-label` (accessibility-check skill).
+ * "GHS 80.00 / shift" is read aloud as letters and punctuation, which is useless.
+ * Every pay figure needs this (accessibility-check skill); `Pay` adds it.
  */
 export function describePay(pesewas: number, unit: PayUnit): string {
   if (!Number.isInteger(pesewas)) {
