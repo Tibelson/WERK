@@ -188,6 +188,11 @@ own tables and later matches are not lost behind a page of nonmatching rows.
 ### Rules
 - Each screen must stay **within roughly 160 characters**. Number every option.
 - No free-text entry except short numbers/codes.
+- SMS reminders say "option 3" and "choose 5": the main menu keeps its numbers.
+- **Wrong keys:** a key the screen didn't offer shows the same screen again under "Wrong key. Try again.", and the
+  handler skips it from then on (the aggregator keeps resending it). A list number with no job behind it is not
+  skipped, because that depends on the database: it shows "That number is not on the list", and 0 goes back.
+- Long titles and places are shortened to fit, never the options.
 - Show the **job short code** (e.g. J4821) so users can refer to it by SMS or to an agent.
 - Send details that don't fit **by SMS** ("Details sent by SMS").
 - First-time dialers get an account on their **first apply** (phone only, `created_via=ussd`), never on a menu view.
@@ -197,29 +202,30 @@ own tables and later matches are not lost behind a page of nonmatching rows.
 
 ### Menu tree
 ```
-WERK
+Welcome to WERK
 1. Find work
 2. My applications
 3. Confirm job done
 4. Report a problem
 5. My account
-Or enter a job code          → straight to the job screen (3 screens to apply)
+Or type a job code, like J4821   → straight to the job screen (3 screens to apply)
 
-1 → Choose area:  1.Adum 2.KNUST/Ayeduase 3.Suame 4.Kejetia 5.Any area
+1 → Where do you want to work?  1. Adum 2. KNUST/Ayeduase 3. Suame 4. Kejetia 5. Any area
     (the "type" step was dropped: with it, apply took 6 screens)
-  → List (3 per page):
-      1.J4821 Waiter Sat GHS80/shift
-      2.J4830 Packer Fri GHS50/task
-      3.J4833 Usher Sun GHS100/shift
-      9.More 0.Back
-  → Job: J4821 Waiter, Chop bar Adum, Sat 10am-6pm, GHS80
-      1.Apply 2.Send details by SMS 0.Back
+  → List (3 per page, two lines each):
+      1. J4821 Waiter for a wedding
+      Sat, GHS80/shift
+      …
+      9. More
+      0. Back
+  → Job: J4821 Waiter for a wedding / Adum, Chop bar / Sat 12 Dec 10:00, 8 hours / GHS80/shift, 3 places left
+      1. Apply 2. Get details by SMS 0. Back
   → END "Applied to J4821. We will SMS you when the poster replies."
 
-2 → END: last 3 applications with status
-3 → My accepted jobs (3) → select → 1.Yes done 2.Not done
-  → Then: "Were you paid?" 1.Yes 2.No  (No + poster had marked paid → a not_paid report opens itself)
-4 → My accepted jobs (3) → select → 1.Did not come 2.Not paid 3.Unsafe 4.Other → END
+2 → END: last 3 applications: Applied, Accepted, Not selected or Withdrawn
+3 → Which job did you finish? (3) → Did you finish the work? 1. Yes, done 2. Not done
+  → Then: "Were you paid?" 1. Yes 2. No  (No + poster had marked paid → a not_paid report opens itself)
+4 → Which job has the problem? (3) → 1. Poster did not come 2. I was not paid 3. I felt unsafe 4. Something else → END
 5 → Account summary; or, for an agent-registered number, confirm/decline; or, with no name yet, enter name
 ```
 

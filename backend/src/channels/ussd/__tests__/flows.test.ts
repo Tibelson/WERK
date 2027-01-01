@@ -229,9 +229,98 @@ describe('USSD flows', () => {
     for (let i = 0; i < 5; i += 1) await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
     const phone = newPhone();
     const page1 = await dial(phone, ['1', '5']);
-    expect(page1.reply).toMatch(/9\.More/);
+    expect(page1.reply).toMatch(/9\. More/);
     const page2 = await dial(phone, ['1', '5', '9']);
-    expect(page2.reply).not.toMatch(/9\.More/);
-    expect(page2.reply.split('\n').filter((l) => /^(CON )?\d\.J/.test(l))).toHaveLength(2);
+    expect(page2.reply).not.toMatch(/9\. More/);
+    expect(page2.reply.split('\n').filter((l) => /^(CON )?\d\. J/.test(l))).toHaveLength(2);
+  });
+
+  // The aggregator resends every key pressed so far, so a wrong key stays in
+  // the path for the rest of the session. It must not block what follows.
+  describe('after a wrong key', () => {
+    /** An accepted job for a new USSD worker, as the poster leaves it. */
+    async function hired() {
+      const p = await poster();
+      const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
+      const phone = newPhone();
+      await dial(phone, [job.short_code, '1']);
+      const appId = (await getPool().query('SELECT id FROM applications WHERE job_id = $1', [job.id])).rows[0].id;
+      await request(app)
+        .post(`/v1/applications/${appId}/accept`)
+        .set({ Authorization: `Bearer ${p.token}` })
+        .set('Idempotency-Key', crypto.randomUUID());
+      return { phone, job };
+    }
+
+    it('says so and shows the same menu again', async () => {
+      const phone = newPhone();
+      expect((await dial(phone, ['7'])).reply).toMatch(/^CON Wrong key[\s\S]*1\. Find work/);
+      expect((await dial(phone, ['1', '8'])).reply).toMatch(/^CON Wrong key[\s\S]*1\. Adum/);
+    });
+
+    it('takes the next choice on the main menu', async () => {
+      const s = await dial(newPhone(), ['7', '1']);
+      expect(s.reply).toMatch(/1\. Adum/);
+      expect(s.reply).not.toMatch(/Wrong key/);
+    });
+
+    it('still applies once, to the job picked, with a wrong key on every screen', async () => {
+      const p = await poster();
+      const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
+      const s = await dial(newPhone(), ['7', '1', '8', '1', '5', '1', '6', '1']);
+      expect(s.reply).toContain(`Applied to ${job.short_code}`);
+      const { rows } = await getPool().query('SELECT job_id FROM applications');
+      expect(rows).toEqual([{ job_id: job.id }]);
+    });
+
+    it('goes back from the menu on the screen, not from the wrong key', async () => {
+      expect((await dial(newPhone(), ['1', '8', '0'])).reply).toMatch(/1\. Find work/);
+    });
+
+    it('records done and paid once each', async () => {
+      const { phone } = await hired();
+      const s = await dial(phone, ['3', '8', '1', '7', '1', '5', '1']);
+      expect(s.reply).toMatch(/Payment confirmed/);
+      const { rows } = await getPool().query('SELECT count(*)::int AS n FROM payment_events');
+      expect(rows[0].n).toBe(1);
+    });
+
+    it('sends the report that was picked', async () => {
+      const { phone } = await hired();
+      expect((await dial(phone, ['4', '9', '1', '7', '3'])).reply).toMatch(/^END Report sent/);
+      expect((await getPool().query('SELECT type FROM reports')).rows).toEqual([{ type: 'unsafe' }]);
+    });
+
+    it('lets an agent-registered owner still answer', async () => {
+      const agent = await withTransaction((tx) => makeUser(tx, { role: 'agent' }));
+      const phone = newPhone();
+      await withTransaction((tx) =>
+        identity.registerWorker(tx, { id: crypto.randomUUID(), agentId: agent.id, phone, name: 'Abena', area: 'Kejetia', categories: ['moving'], consent: true }),
+      );
+      expect((await dial(phone, ['5', '7'])).reply).toMatch(/^CON Wrong key[\s\S]*Abena/);
+      expect((await dial(phone, ['5', '7', '1'])).reply).toMatch(/account is active/);
+    });
+
+    // A number that fits the menu but has nothing behind it (job 3 of 1, More
+    // on the last page) is kept in the path: whether it exists depends on the
+    // database, and skipping it could turn a later Apply into another job's.
+    it('a number with no job behind it never applies to another job, and 0 returns to the list', async () => {
+      const p = await poster();
+      const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
+      const phone = newPhone();
+      for (const miss of ['3', '9']) {
+        expect((await dial(phone, ['1', '1', miss])).reply).toMatch(/^CON [\s\S]*0\. Back/);
+        expect((await dial(phone, ['1', '1', miss, '1', '1'])).reply).toMatch(/^CON /);
+        expect((await dial(phone, ['1', '1', miss, '0'])).reply).toContain(job.short_code);
+      }
+      expect((await getPool().query('SELECT count(*)::int AS n FROM applications')).rows[0].n).toBe(0);
+    });
+
+    it('a number with no agreement behind it confirms nothing', async () => {
+      const { phone, job } = await hired();
+      expect((await dial(phone, ['3', '3', '1', '1'])).reply).toMatch(/^CON [\s\S]*0\. Back/);
+      expect((await dial(phone, ['3', '3', '0'])).reply).toContain(job.short_code);
+      expect((await getPool().query('SELECT worker_confirmed_at FROM completions WHERE worker_confirmed_at IS NOT NULL')).rows).toEqual([]);
+    });
   });
 });

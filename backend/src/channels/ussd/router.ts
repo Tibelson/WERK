@@ -27,17 +27,54 @@ export type UssdRequest = { sessionId: string; phoneNumber: string; text: string
 
 const JOB_CODE = /^J\d{4,6}$/i;
 const PAGE = 3;
+const REPORT_TYPES = ['no_show', 'not_paid', 'unsafe', 'other'] as const;
 
-/** Apply `0` (Back): it removes itself and the choice before it. */
-export function steps(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.split('*')) {
-    const t = raw.trim();
-    if (t === '') continue;
-    if (t === '0') out.pop();
-    else out.push(t);
+const upTo = (n: number) => new RegExp(`^[1-${n}]$`);
+
+/**
+ * The keys the screen at `path` offers; null once the flow has ended. Only the
+ * shape of the menu counts, never the database, so the same keys always read
+ * the same way. A list of two jobs still takes a 3: `screen.notOnList`.
+ */
+function offered(path: string[]): RegExp | null {
+  const [first, ...rest] = path;
+  if (first === undefined) return /^([1-5]|J\d{4,6})$/i;
+  if (JOB_CODE.test(first)) return rest.length === 0 ? upTo(2) : null;
+  switch (first) {
+    case '1': {
+      if (rest.length === 0) return upTo(screen.AREAS.length);
+      const list = rest.slice(1);
+      const picked = list.findIndex((t) => t !== '9');
+      if (picked === -1) return /^[1239]$/;
+      return picked === list.length - 1 ? upTo(2) : null;
+    }
+    case '3':
+      return [upTo(PAGE), upTo(2), upTo(2)][rest.length] ?? null;
+    case '4':
+      return [upTo(PAGE), upTo(REPORT_TYPES.length)][rest.length] ?? null;
+    case '5':
+      return /./; // a name, or an answer accountFlow checks itself
+    default:
+      return null;
   }
-  return out;
+}
+
+/**
+ * The choices behind the aggregator's `text`. `0` (Back) undoes the last one.
+ * A key the screen didn't offer is skipped: it is resent for the rest of the
+ * session, and would otherwise block every choice after it.
+ */
+export function readKeys(text: string): { path: string[]; wrongKey: boolean } {
+  const path: string[] = [];
+  let wrongKey = false;
+  for (const raw of text.split('*')) {
+    const key = raw.trim();
+    if (key === '') continue;
+    wrongKey = key !== '0' && !offered(path)?.test(key);
+    if (key === '0') path.pop();
+    else if (!wrongKey) path.push(key);
+  }
+  return { path, wrongKey };
 }
 
 /** A stable UUID for one write in one session, so a retried press is a replay. */
@@ -58,11 +95,11 @@ export function normalisePhone(raw: string): string | null {
 export async function handleUssd(req: UssdRequest, providers: Providers): Promise<string> {
   const phone = normalisePhone(req.phoneNumber);
   if (!phone) return screen.refused('WERK works with Ghana numbers only.');
-  const path = steps(req.text);
-  const ctx = { ...req, phone, path, providers };
+  const { path, wrongKey } = readKeys(req.text);
+  const ctx = { ...req, phone, path, wrongKey, providers };
 
   try {
-    if (path.length === 0) return screen.main();
+    if (path.length === 0) return screen.main(wrongKey);
     const [first, ...rest] = path;
     if (JOB_CODE.test(first!)) return await jobFlow(ctx, first!.toUpperCase(), rest, 1);
     switch (first) {
@@ -77,7 +114,7 @@ export async function handleUssd(req: UssdRequest, providers: Providers): Promis
       case '5':
         return await accountFlow(ctx, rest);
       default:
-        return screen.invalid();
+        return screen.main(true);
     }
   } catch (err) {
     // An expected refusal reads as a sentence; anything else must still end
@@ -87,7 +124,7 @@ export async function handleUssd(req: UssdRequest, providers: Providers): Promis
   }
 }
 
-type Ctx = UssdRequest & { phone: string; path: string[]; providers: Providers };
+type Ctx = UssdRequest & { phone: string; path: string[]; wrongKey: boolean; providers: Providers };
 
 const read = <T>(fn: (tx: Tx) => Promise<T>) => withTransaction(fn);
 
@@ -97,9 +134,8 @@ const currentUser = (phone: string) => read((tx) => identity.getUserByPhone(tx, 
 // ───────────────────────────────── find work ─────────────────────────────────
 
 async function findWork(ctx: Ctx, rest: string[]): Promise<string> {
-  if (rest.length === 0) return screen.chooseArea();
   const area = screen.AREAS[Number(rest[0]) - 1];
-  if (!area) return screen.chooseArea();
+  if (!area) return screen.chooseArea(ctx.wrongKey);
 
   // Leading 9s page through the list; the next choice picks a job on that page.
   let page = 0;
@@ -114,9 +150,10 @@ async function findWork(ctx: Ctx, rest: string[]): Promise<string> {
   const shown = all.slice(PAGE * page, PAGE * (page + 1));
   const hasMore = all.length > PAGE * (page + 1);
 
-  if (rest[i] === undefined) return screen.jobList(shown, hasMore);
+  if (page > 0 && shown.length === 0) return screen.notOnList();
+  if (rest[i] === undefined) return screen.jobList(shown, hasMore, ctx.wrongKey);
   const picked = shown[Number(rest[i]) - 1];
-  if (!picked) return screen.jobList(shown, hasMore);
+  if (!picked) return screen.notOnList();
   return jobFlow(ctx, picked.short_code, rest.slice(i + 1), i + 2);
 }
 
@@ -133,7 +170,7 @@ async function jobView(code: string) {
 async function jobFlow(ctx: Ctx, code: string, rest: string[], depth: number): Promise<string> {
   const found = await jobView(code);
   if (!found) return screen.jobNotFound(code);
-  if (rest.length === 0) return screen.job(found.view);
+  if (rest.length === 0) return screen.job(found.view, ctx.wrongKey);
 
   const path = ctx.path.slice(0, depth + 1);
   if (rest[0] === '2') {
@@ -145,7 +182,6 @@ async function jobFlow(ctx: Ctx, code: string, rest: string[], depth: number): P
     );
     return screen.detailsSent(code);
   }
-  if (rest[0] !== '1') return screen.job(found.view);
 
   // Apply: the account is made here, on the first write, never on a view.
   const worker = await read((tx) => identity.ussdWorker(tx, ctx.phone));
@@ -206,20 +242,20 @@ async function pickAgreement(ctx: Ctx, rest: string[], title: string) {
   const user = await currentUser(ctx.phone);
   if (!user) return { screen: screen.chooseAgreement(title, []) };
   const list = await myAgreements(user.id);
-  const picked = rest[0] ? list[Number(rest[0]) - 1] : undefined;
-  if (!picked) return { screen: screen.chooseAgreement(title, list) };
+  if (list.length === 0 || rest[0] === undefined) return { screen: screen.chooseAgreement(title, list, ctx.wrongKey) };
+  const picked = list[Number(rest[0]) - 1];
+  if (!picked) return { screen: screen.notOnList() };
   return { user, agreement: picked };
 }
 
 async function confirmFlow(ctx: Ctx, rest: string[]): Promise<string> {
-  const p = await pickAgreement(ctx, rest, 'Confirm which job?');
+  const p = await pickAgreement(ctx, rest, 'Which job did you finish?');
   if (!('agreement' in p) || !p.agreement) return p.screen!;
   const { user, agreement: a } = p;
   const code = a.short_code;
 
-  if (rest[1] === undefined) return screen.doneQuestion(code);
+  if (rest[1] === undefined) return screen.doneQuestion(a, ctx.wrongKey);
   if (rest[1] === '2') return screen.notDone();
-  if (rest[1] !== '1') return screen.doneQuestion(code);
 
   const donePath = ctx.path.slice(0, 3);
   const done = await read((tx) =>
@@ -229,7 +265,7 @@ async function confirmFlow(ctx: Ctx, rest: string[]): Promise<string> {
   );
   if (done.status === 'rejected') return done.reason === 'REPORT_OPEN' ? screen.onHold() : screen.unavailable();
 
-  if (rest[2] === undefined || (rest[2] !== '1' && rest[2] !== '2')) return screen.paidQuestion(code);
+  if (rest[2] === undefined) return screen.paidQuestion(code, ctx.wrongKey);
 
   const declaration = rest[2] === '1' ? 'confirmed_received' : 'not_received';
   const paid = await read((tx) =>
@@ -253,15 +289,13 @@ async function confirmFlow(ctx: Ctx, rest: string[]): Promise<string> {
   return paid.result.disputeReportId ? screen.paidNoDisputed() : screen.paidNoLate();
 }
 
-const REPORT_TYPES = ['no_show', 'not_paid', 'unsafe', 'other'] as const;
-
 async function reportFlow(ctx: Ctx, rest: string[]): Promise<string> {
-  const p = await pickAgreement(ctx, rest, 'Report on which job?');
+  const p = await pickAgreement(ctx, rest, 'Which job has the problem?');
   if (!('agreement' in p) || !p.agreement) return p.screen!;
   const { user, agreement: a } = p;
 
   const type = REPORT_TYPES[Number(rest[1]) - 1];
-  if (!type) return screen.reportType(a.short_code);
+  if (!type) return screen.reportType(a.short_code, ctx.wrongKey);
 
   const key = keyFor(ctx.sessionId, ctx.path.slice(0, 3), 'report');
   const outcome = await read((tx) =>
@@ -288,9 +322,9 @@ async function accountFlow(ctx: Ctx, rest: string[]): Promise<string> {
 
   // An agent registered this number: its owner says whether that was them.
   if (!user.confirmed_at) {
-    if (rest[0] === undefined) return screen.confirmRegistration(user.name, user.area);
-    if (rest[0] !== '1' && rest[0] !== '2') return screen.confirmRegistration(user.name, user.area);
-    const result = await read((tx) => identity.answerRegistration(tx, { phone: ctx.phone, accept: rest[0] === '1' }));
+    const answer = rest.find((t) => t === '1' || t === '2');
+    if (!answer) return screen.confirmRegistration(user.name, user.area, rest.length > 0);
+    const result = await read((tx) => identity.answerRegistration(tx, { phone: ctx.phone, accept: answer === '1' }));
     return result === 'removed' ? screen.registrationRemoved() : screen.registrationConfirmed();
   }
 
