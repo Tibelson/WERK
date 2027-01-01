@@ -132,12 +132,12 @@ struct PayStack: View {
 
 // MARK: Building blocks
 
-/// A white or tinted disc with a symbol, e.g. the job's category.
+/// A pale copper disc with a symbol, e.g. the job's category.
 struct CircleIcon: View {
     let systemImage: String
     var size: CGFloat = 46
-    var fill: Color = .werkTint
-    var foreground: Color = .werkInk
+    var fill: Color = .werkCopperSoft
+    var foreground: Color = .werkCopperDeep
 
     var body: some View {
         Image(systemName: systemImage)

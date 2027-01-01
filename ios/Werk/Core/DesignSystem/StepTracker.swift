@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Accepted ●━━━━●━━━───○ Paid. Ink up to where the job is, half a segment
-/// towards the next stop, grey for the rest. Vertical at accessibility sizes,
+/// towards the next stop, copper for the step it is on, grey for the rest. Vertical at accessibility sizes,
 /// where three labels no longer fit side by side.
 struct StepTracker: View {
     let steps: [TrackStep]
@@ -73,8 +73,7 @@ struct StepTracker: View {
                 .overlay { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.werkOnInk) }
                 .frame(width: node, height: node)
         case .current:
-            Circle().fill(Color.werkPage)
-                .overlay { Circle().strokeBorder(Color.werkInk, lineWidth: 2.5) }
+            Circle().fill(Color.werkCopper)
                 .overlay { Circle().fill(Color.werkInk).frame(width: 8, height: 8) }
                 .frame(width: node, height: node)
         case .todo:

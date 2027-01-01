@@ -343,6 +343,7 @@ struct PaletteContrastTests {
         ("ok on card", WerkPalette.ok, WerkPalette.card), ("pending on card", WerkPalette.pending, WerkPalette.card),
         ("danger on card", WerkPalette.danger, WerkPalette.card), ("info on card", WerkPalette.info, WerkPalette.card),
         ("danger on page", WerkPalette.danger, WerkPalette.page),
+        ("copper icon on its disc", WerkPalette.copperDeep, WerkPalette.copperSoft), ("copper icon on the selected tab", WerkPalette.copper, WerkPalette.ink),
     ])
     func `text is readable where it is used`(name: String, text: UInt32, background: UInt32) {
         #expect(contrast(text, background) >= 4.5, "\(name): \(contrast(text, background))")

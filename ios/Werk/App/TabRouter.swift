@@ -64,9 +64,9 @@ final class TabRouter {
 /// The floating pill, one for the whole app, and heard by VoiceOver as a tab bar. Its width never changes: one wide
 /// slot and the rest narrow, and the ink capsule slides over them.
 ///
-/// The row is drawn twice, muted underneath and white-on-ink above, and the
+/// The row is drawn twice, muted underneath and white and copper on ink above, and the
 /// upper one is masked to the capsule. So the capsule is solid at every moment
-/// and an icon turns white exactly where it is covered.
+/// and an icon turns copper exactly where it is covered.
 struct WerkTabBar: View {
     @Environment(TabRouter.self) private var router
     @Environment(AppModel.self) private var app
@@ -141,7 +141,7 @@ private struct TabBarRow: View {
         }
         .overlay(alignment: .leading) {
             HStack(spacing: gap) {
-                ForEach(items) { label($0, isSelected: $0.id == selection, icon: $0.selectedIcon) }
+                ForEach(items) { label($0, isSelected: $0.id == selection, icon: $0.selectedIcon, iconColor: .werkCopper) }
             }
             .foregroundStyle(Color.werkOnInk)
             .background(Color.werkInk)
@@ -151,9 +151,9 @@ private struct TabBarRow: View {
         }
     }
 
-    private func label(_ item: TabBarItem, isSelected: Bool, icon: String) -> some View {
+    private func label(_ item: TabBarItem, isSelected: Bool, icon: String, iconColor: Color = .werkMuted) -> some View {
         HStack(spacing: 0) {
-            Image(systemName: icon).font(.system(size: 19, weight: .medium)).frame(width: 28)
+            Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(iconColor).frame(width: 28)
             Text(item.title)
                 .font(.subheadline.weight(.semibold))
                 .fixedSize()

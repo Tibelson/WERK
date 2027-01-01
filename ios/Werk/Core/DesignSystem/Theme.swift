@@ -2,9 +2,10 @@ import SwiftUI
 import UIKit
 
 /// WERK on iPhone: light and monochrome. White page, soft grey cards, ink for
-/// text and the one main action, a pale blue tint around details. Copper stays
-/// as the brand's spark (the K, the unread dot) and is never used for text:
-/// on white it is only about 2.9:1.
+/// text and the one main action, a pale blue tint around details. The logo's
+/// copper is the accent: the K, the unread dot, the selected tab's icon, the
+/// step a job is on and the ribbon on the hero card. It is never text on a light
+/// surface (about 2.9:1); icons on a light disc use the deeper `copperDeep`.
 ///
 /// Hex values live here once so `PaletteContrastTests` can check every pair
 /// that carries text.
@@ -20,6 +21,8 @@ enum WerkPalette {
     static let field: UInt32 = 0x85888F
     static let muted: UInt32 = 0x5C5F67
     static let copper: UInt32 = 0xD5854D
+    static let copperDeep: UInt32 = 0x96501F
+    static let copperSoft: UInt32 = 0xFBEEE4
     static let paper: UInt32 = 0xE9E9E9
 
     static let ok: UInt32 = 0x11693B
@@ -59,7 +62,11 @@ extension Color {
     static let werkMuted = Color(hex: WerkPalette.muted)
     /// The brand's spark. Fills and dots only, never text on a light surface.
     static let werkCopper = Color(hex: WerkPalette.copper)
-    /// The launch screen's off-white, on ink.
+    /// Copper dark enough to read on a light surface: icons on `werkCopperSoft`.
+    static let werkCopperDeep = Color(hex: WerkPalette.copperDeep)
+    /// The pale copper behind category icons.
+    static let werkCopperSoft = Color(hex: WerkPalette.copperSoft)
+    /// The wordmark's off-white, on ink.
     static let werkPaper = Color(hex: WerkPalette.paper)
 
     // Status text. Each has a soft fill (see `StatusTone`) and always comes
@@ -286,12 +293,14 @@ extension ButtonStyle where Self == WerkCardButtonStyle {
     static var werkCard: WerkCardButtonStyle { WerkCardButtonStyle() }
 }
 
-// MARK: Brand (always on ink)
+// MARK: Brand
 
 /// "WER" + copper "K", wide and heavy like the brand wordmark. Real text.
 struct WerkWordmark: View {
+    var letters: Color = .werkPaper
+
     var body: some View {
-        (Text("WER").foregroundStyle(Color.werkPaper) + Text("K").foregroundStyle(Color.werkCopper))
+        (Text("WER").foregroundStyle(letters) + Text("K").foregroundStyle(Color.werkCopper))
             .font(.largeTitle.weight(.heavy).width(.expanded))
             .tracking(2)
     }
@@ -310,6 +319,24 @@ struct WerkTagline: View {
         .font(.caption.weight(.medium))
         .tracking(4)
         .foregroundStyle(Color.werkPaper.opacity(0.8))
+    }
+}
+
+/// The copper ribbon that ends the W, as a shape: round at its top left, its
+/// other corners sharp.
+struct WerkRibbon: Shape {
+    func path(in rect: CGRect) -> Path {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: at(0, 0.5))
+        path.addLine(to: at(0.24, 0.12))
+        path.addQuadCurve(to: at(0.46, 0), control: at(0.32, 0))
+        path.addLine(to: at(1, 0))
+        path.addLine(to: at(0.3, 1))
+        path.closeSubpath()
+        return path
     }
 }
 

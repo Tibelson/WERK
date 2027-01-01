@@ -9,7 +9,8 @@ The values live in one file, [`design/tokens.json`](../design/tokens.json). Ever
 **The same on iOS, Android and web.** Someone who switches between them should feel it is one product:
 
 - **Colours:** the tokens below. Status always comes with an icon and words.
-- **Brand:** the W mark, the **WER**K wordmark with a copper K (always real text), and the WORK • EARN • GROW tagline. The mark is silver, so it only ever sits on ink: the launch moment, the sign-in card, the app icon.
+- **Brand:** the W mark, the **WER**K wordmark with a copper K (always real text), and the WORK • EARN • GROW tagline. The mark is silver, so it only ever sits on ink: the launch tile, the sign-in card, the app icon.
+- **Loading screen (iOS):** a white page with the mark on an ink tile, exactly where the system launch screen puts it. The wordmark opens beneath, then three bars fill copper over WORK, EARN and GROW. About 1.6 s; a tap skips it, and Reduce Motion shows it finished. Android and web still have the earlier one.
 - **Primary action:** one ink button per screen, with white text.
 - **Money:** `GHS 80.00 / shift`, bold ink with the unit in grey, from integer pesewas.
 - **Progress:** the step tracker (Accepted, Work done, Paid), the status chip and the timeline. The rules are in [Progress and status](#progress-and-status).
@@ -32,11 +33,13 @@ The values live in one file, [`design/tokens.json`](../design/tokens.json). Ever
 | onInk / mutedOnInk | `#FFFFFF` / `#B4B6BC` | Text on ink |
 | page | `#FFFFFF` | Page background |
 | card | `#F5F5F6` | Cards; the page behind forms |
-| tint | `#EDF1FB` | Frame around details, contact card, icon discs |
+| tint | `#EDF1FB` | Frame around details, contact card; icon discs on Android and web |
 | line / track | `#E3E4E8` / `#C9CBD1` | Hairlines / steps still to come |
 | field | `#85888F` | Outlines of inputs and unselected radios (3:1, WCAG 1.4.11) |
 | muted | `#5C5F67` | Secondary text |
-| copper | `#D5854D` | The K, the unread dot, rating stars |
+| copper | `#D5854D` | The K, the unread dot, rating stars. iOS also: the current step (ink centre), the selected tab's icon, the loading bars, the hero card's ribbon |
+| copperDeep | `#96501F` | Icons on copperSoft (5.3:1). iOS only so far |
+| copperSoft | `#FBEEE4` | Icon discs: kinds of work, empty states. iOS only so far |
 | ok / pending / danger / info | `#11693B` / `#855200` / `#B9271B` / `#1C5BBB` | Status text, each on its own soft fill, with an icon and words |
 
 Every text pair is at least 4.5:1 (WCAG AA). On iPhone, `PaletteContrastTests` fails if one drops under that.

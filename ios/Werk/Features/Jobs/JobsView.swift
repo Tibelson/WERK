@@ -191,7 +191,7 @@ struct JobCard: View {
         let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                                : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
-            CircleIcon(systemImage: JobCategory.icon(for: job.category), fill: .werkPage)
+            CircleIcon(systemImage: JobCategory.icon(for: job.category))
             VStack(alignment: .leading, spacing: 3) {
                 Text(job.title).font(.headline).foregroundStyle(Color.werkInk)
                 Text(job.area).font(.subheadline).foregroundStyle(Color.werkMuted)

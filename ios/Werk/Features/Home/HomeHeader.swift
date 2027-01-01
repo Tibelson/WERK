@@ -43,7 +43,7 @@ struct HomeHeader: View {
 
     private var bell: some View {
         NavigationLink(value: AlertsRoute()) {
-            CircleIcon(systemImage: "bell", fill: .werkPage)
+            CircleIcon(systemImage: "bell", fill: .werkPage, foreground: .werkInk)
                 .overlay { Circle().strokeBorder(Color.werkLine, lineWidth: 1) }
                 .overlay {
                     if !unread.isEmpty {

@@ -100,7 +100,7 @@ struct PosterJobCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             StackingRow(alignment: .top) {
-                CircleIcon(systemImage: JobCategory.icon(for: job.category), fill: .werkPage)
+                CircleIcon(systemImage: JobCategory.icon(for: job.category))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(job.title).font(.headline).foregroundStyle(Color.werkInk)
                     Group {

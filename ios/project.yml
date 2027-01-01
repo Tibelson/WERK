@@ -27,10 +27,9 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         UILaunchScreen:
-          # Brand ink behind the system launch screen, so the animated launch
-          # view starts from the same colour with no flash.
+          # The white page, so the launch view and then the app follow with no flash.
           UIColorName: LaunchBackground
-          # The W mark at the size and place the launch animation starts from.
+          # The ink W tile at the size and place the launch animation starts from.
           UIImageName: LaunchMark
           UIImageRespectsSafeAreaInsets: false
         UIApplicationSceneManifest:
@@ -41,8 +40,8 @@ targets:
           NSAllowsLocalNetworking: true
         WERKAPIBaseURL: $(WERK_API_BASE_URL)
         NSCameraUsageDescription: WERK uses the camera only to take a photo of your ID for verification.
-        # The app is light (docs/design-system.md, "iPhone"); only the launch
-        # moment and the sign-in hero keep the brand's ink background.
+        # The app is light (docs/design-system.md, "iPhone"); only the sign-in
+        # hero keeps the brand's ink background.
         UIUserInterfaceStyle: Light
     settings:
       base:

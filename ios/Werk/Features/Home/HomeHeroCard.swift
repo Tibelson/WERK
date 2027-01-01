@@ -46,7 +46,18 @@ struct HomeHeroCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.werkInk, in: .rect(cornerRadius: WerkMetrics.cardRadius))
+        .background {
+            Color.werkInk
+                .overlay(alignment: .topTrailing) {
+                    // The logo's ribbon, faint enough for the words over it.
+                    WerkRibbon()
+                        .fill(LinearGradient(colors: [.werkCopper.opacity(0.6), .werkCopper.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 124, height: 106)
+                        .offset(x: 26)
+                }
+                .clipShape(.rect(cornerRadius: WerkMetrics.cardRadius))
+                .accessibilityHidden(true)
+        }
     }
 
     private var captionRow: some View {
