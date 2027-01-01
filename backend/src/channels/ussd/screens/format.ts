@@ -26,8 +26,34 @@ export function when(d: Date | string): string {
   return `${day} ${time}`;
 }
 
+/** "Sat 12 Dec 10:00" in Ghana time, where a bare weekday could mean next week. */
+export function whenFull(d: Date | string): string {
+  const [day, time] = when(d).split(' ');
+  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Accra' }).format(new Date(d));
+  return `${day} ${date} ${time}`;
+}
+
+/** Cut to `n` characters, at a word if one ends near there: "Chair and..". */
 export function clip(s: string, n: number): string {
-  return s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}.`;
+  if (s.length <= n) return s;
+  const cut = s.slice(0, Math.max(1, n - 2));
+  const space = cut.lastIndexOf(' ');
+  return `${(space > n / 2 ? cut.slice(0, space) : cut).trimEnd()}..`;
+}
+
+/**
+ * Shorten free text (titles, places) only as far as the screen needs, longest
+ * first, so the numbered options after it are never the part that is lost.
+ */
+export function squeeze(texts: string[], render: (texts: string[]) => string): string {
+  const room = MAX_SCREEN - 'CON '.length;
+  let max = Math.max(0, ...texts.map((t) => t.length));
+  let body = render(texts);
+  while (body.length > room && max > 3) {
+    max -= 1;
+    body = render(texts.map((t) => clip(t, max)));
+  }
+  return body;
 }
 
 /**

@@ -15,5 +15,5 @@ description: Use when adding or changing a WERK USSD menu, screen or flow.
 5. Wire it in the router (`channels/ussd/router.ts`). Map input → call a **module use case** → render. No business logic in the router.
 6. Tests in `channels/ussd/__tests__/`:
    - The length test for every new screen
-   - A flow test posting the `text` sequence (e.g. `"1*2*1*1"`) and asserting the final `END` message plus the DB effect
+   - A flow test posting the `text` sequence (e.g. `"1*2*4821*1"`) and asserting the final `END` message plus the DB effect
 7. Try it in the aggregator simulator if one is configured, and note the result in the commit message.
