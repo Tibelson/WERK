@@ -32,6 +32,7 @@ const all: [string, string][] = [
   ['job', screen.job(job)],
   ['job, wrong key', screen.job(job, true)],
   ['notOnList', screen.notOnList()],
+  ['notOnList, code', screen.notOnList('J999999')],
   ['job no landmark', screen.job({ ...job, landmark: null, duration_minutes: null })],
   ['jobNotFound', screen.jobNotFound(LONG)],
   ['applied', screen.applied('J999999')],
@@ -74,7 +75,7 @@ describe('USSD screens', () => {
 
   // `fit` cuts an over-long screen at 160, which would drop the last options.
   // Long titles must give way instead.
-  it.each(all.filter(([, text]) => /\n1\. /.test(text)))('%s keeps every option whole', (_name, text) => {
+  it.each(all.filter(([, text]) => /\n(1|999999)\. /.test(text)))('%s keeps every option whole', (_name, text) => {
     expect(text).toMatch(/\n(0\. Back|2\. No[^\n]*|Or type a job code[^\n]*)$/);
   });
 
@@ -89,7 +90,7 @@ describe('USSD screens', () => {
       { ...job, short_code: 'J4981', title: 'Wedding usher', pay_amount_pesewas: 10_050 },
     ];
     expect(screen.jobList(jobs, true)).toBe(
-      'CON 1. J7895 Chair and canopy setup\nSat, GHS50/task\n2. J4981 Wedding usher\nSat, GHS100.50/shift\n9. More\n0. Back',
+      'CON Type the job number:\n7895. Chair and canopy setup\nSat, GHS50/task\n4981. Wedding usher\nSat, GHS100.50/shift\n9. More\n0. Back',
     );
   });
 
@@ -121,8 +122,12 @@ describe('USSD screens', () => {
   it('skips keys the screen did not offer, and flags only the latest', () => {
     expect(readKeys('7')).toEqual({ path: [], wrongKey: true });
     expect(readKeys('7*1')).toEqual({ path: ['1'], wrongKey: false });
-    expect(readKeys('1*8*2*9*7*1*5*2').path).toEqual(['1', '2', '9', '1', '2']);
+    expect(readKeys('1*8*2*9*7*4821*5*2').path).toEqual(['1', '2', '9', '4821', '2']);
+    // A list position is not a choice: it could mean another job by now.
+    expect(readKeys('1*2*1')).toEqual({ path: ['1', '2'], wrongKey: true });
+    expect(readKeys('3*1')).toEqual({ path: ['3'], wrongKey: true });
     expect(readKeys('J4821*9*1').path).toEqual(['J4821', '1']);
+    expect(readKeys('4821*9*1').path).toEqual(['4821', '1']);
     expect(readKeys('5*Ama 7').path).toEqual(['5', 'Ama 7']);
   });
 

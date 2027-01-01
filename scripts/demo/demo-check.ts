@@ -122,7 +122,7 @@ async function main() {
   const applied = await dial(phoneB, [code, '1']);
   record('3. Worker B finds the job over USSD and applies',
     applied.startsWith('END Applied'),
-    `Adum list shows ${code}: ${list.includes(code)}; apply reply "${applied.replace(/\n/g, ' ')}"`, 'channels/ussd → jobs');
+    `Adum list shows ${code}: ${list.includes(`${code.slice(1)}. `)}; apply reply "${applied.replace(/\n/g, ' ')}"`, 'channels/ussd → jobs');
 
   // C applies too, so a third accept has someone to accept.
   await call('POST', `/v1/jobs/${job.json.id}/applications`, { token: workerC.token, key: uuid(), body: {} });
@@ -156,7 +156,7 @@ async function main() {
     await call('POST', `/v1/agreements/${ag}/complete`, { token: who, key: uuid() });
   }
   await call('POST', `/v1/agreements/${agB}/paid`, { token: poster.token, key: uuid(), body: { declaration: 'marked_paid' } });
-  const notPaid = await dial(phoneB, ['3', '1', '1', '2']); // B's only agreement is option 1
+  const notPaid = await dial(phoneB, ['3', code.slice(1), '1', '2']); // lists are picked by job number
   const queue = await call('GET', '/v1/admin/reports?status=open&type=not_paid', { token: admin.token });
   const inQueue = !!queue.json?.items?.some((r: any) => r.agreement_id === agB);
   record('6. Both confirm; B says "not paid" on USSD → not_paid report in the admin queue',

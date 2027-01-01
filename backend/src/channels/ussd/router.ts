@@ -18,14 +18,18 @@ import * as screen from './screens/menus.ts';
  *
  * **No session store.** Africa's Talking resends the whole path on every key
  * press (`1*2*1`), so the path *is* the session; replaying it is deterministic
- * and nothing is lost if a callback lands on another server. Every write runs
+ * and nothing is lost if a callback lands on another server. Lists change
+ * between presses, so a choice from one is the job's code, never its position:
+ * the path then names the same job on every replay. Every write runs
  * under an idempotency key derived from (sessionId, path), so an aggregator
  * retry of the same press never applies twice.
  */
 
 export type UssdRequest = { sessionId: string; phoneNumber: string; text: string };
 
-const JOB_CODE = /^J\d{4,6}$/i;
+/** A job code as typed: lists show only its digits, which every keypad has. */
+const JOB_CODE = /^J?\d{4,6}$/i;
+const toCode = (key: string) => `J${key.replace(/^J/i, '')}`;
 const PAGE = 3;
 const REPORT_TYPES = ['no_show', 'not_paid', 'unsafe', 'other'] as const;
 
@@ -34,24 +38,24 @@ const upTo = (n: number) => new RegExp(`^[1-${n}]$`);
 /**
  * The keys the screen at `path` offers; null once the flow has ended. Only the
  * shape of the menu counts, never the database, so the same keys always read
- * the same way. A list of two jobs still takes a 3: `screen.notOnList`.
+ * the same way. A code that is not on the list still fits: `screen.notOnList`.
  */
 function offered(path: string[]): RegExp | null {
   const [first, ...rest] = path;
-  if (first === undefined) return /^([1-5]|J\d{4,6})$/i;
+  if (first === undefined) return /^([1-5]|J?\d{4,6})$/i;
   if (JOB_CODE.test(first)) return rest.length === 0 ? upTo(2) : null;
   switch (first) {
     case '1': {
       if (rest.length === 0) return upTo(screen.AREAS.length);
       const list = rest.slice(1);
       const picked = list.findIndex((t) => t !== '9');
-      if (picked === -1) return /^[1239]$/;
+      if (picked === -1) return /^(9|J?\d{4,6})$/i;
       return picked === list.length - 1 ? upTo(2) : null;
     }
     case '3':
-      return [upTo(PAGE), upTo(2), upTo(2)][rest.length] ?? null;
+      return [JOB_CODE, upTo(2), upTo(2)][rest.length] ?? null;
     case '4':
-      return [upTo(PAGE), upTo(REPORT_TYPES.length)][rest.length] ?? null;
+      return [JOB_CODE, upTo(REPORT_TYPES.length)][rest.length] ?? null;
     case '5':
       return /./; // a name, or an answer accountFlow checks itself
     default:
@@ -101,7 +105,7 @@ export async function handleUssd(req: UssdRequest, providers: Providers): Promis
   try {
     if (path.length === 0) return screen.main(wrongKey);
     const [first, ...rest] = path;
-    if (JOB_CODE.test(first!)) return await jobFlow(ctx, first!.toUpperCase(), rest, 1);
+    if (JOB_CODE.test(first!)) return await jobFlow(ctx, toCode(first!), rest, 1);
     switch (first) {
       case '1':
         return await findWork(ctx, rest);
@@ -137,13 +141,19 @@ async function findWork(ctx: Ctx, rest: string[]): Promise<string> {
   const area = screen.AREAS[Number(rest[0]) - 1];
   if (!area) return screen.chooseArea(ctx.wrongKey);
 
-  // Leading 9s page through the list; the next choice picks a job on that page.
+  // Leading 9s page through the list; the next choice is the code of a job.
   let page = 0;
   let i = 1;
   while (rest[i] === '9') {
     page += 1;
     i += 1;
   }
+  const picked = rest[i];
+  if (picked !== undefined) {
+    const code = toCode(picked);
+    return jobFlow(ctx, code, rest.slice(i + 1), i + 2, screen.notOnList(code));
+  }
+
   const all = await read((tx) =>
     jobs.browseJobs(tx, { area: area.value ?? undefined, from: new Date(), limit: PAGE * (page + 1) + 1 }),
   );
@@ -151,25 +161,26 @@ async function findWork(ctx: Ctx, rest: string[]): Promise<string> {
   const hasMore = all.length > PAGE * (page + 1);
 
   if (page > 0 && shown.length === 0) return screen.notOnList();
-  if (rest[i] === undefined) return screen.jobList(shown, hasMore, ctx.wrongKey);
-  const picked = shown[Number(rest[i]) - 1];
-  if (!picked) return screen.notOnList();
-  return jobFlow(ctx, picked.short_code, rest.slice(i + 1), i + 2);
+  return screen.jobList(shown, hasMore, ctx.wrongKey);
 }
 
+/** A job a worker can still take: open and not started, as in the list. */
 async function jobView(code: string) {
   return read(async (tx) => {
     const j = await jobs.getJobByShortCode(tx, code);
-    if (!j || j.status !== 'open') return null;
+    if (!j || j.status !== 'open' || new Date(j.starts_at) < new Date()) return null;
     const accepted = await jobs.countAccepted(tx, j.id);
     return { job: j, view: { ...j, slots_remaining: Math.max(0, j.slots - accepted) } };
   });
 }
 
-/** Job screen, then apply or SMS the details. `depth` is the path length up to the job. */
-async function jobFlow(ctx: Ctx, code: string, rest: string[], depth: number): Promise<string> {
+/**
+ * Job screen, then apply or SMS the details. `depth` is the path length up to
+ * the job; `notOpen` is what to say when no open job has this code (any more).
+ */
+async function jobFlow(ctx: Ctx, code: string, rest: string[], depth: number, notOpen = screen.jobNotFound(code)): Promise<string> {
   const found = await jobView(code);
-  if (!found) return screen.jobNotFound(code);
+  if (!found) return notOpen;
   if (rest.length === 0) return screen.job(found.view, ctx.wrongKey);
 
   const path = ctx.path.slice(0, depth + 1);
@@ -230,11 +241,11 @@ async function myApplications(ctx: Ctx): Promise<string> {
 
 // ─────────────────────────── confirm done / report ───────────────────────────
 
-/** The worker's most recent agreements, newest first, at most one page. */
+/** The worker's agreements among their 10 most recent, newest first. */
 async function myAgreements(userId: string) {
   return read(async (tx) => {
     const list = await jobs.listAgreementsForUser(tx, userId, 10);
-    return list.filter((a) => a.worker_id === userId).slice(0, PAGE);
+    return list.filter((a) => a.worker_id === userId);
   });
 }
 
@@ -242,9 +253,13 @@ async function pickAgreement(ctx: Ctx, rest: string[], title: string) {
   const user = await currentUser(ctx.phone);
   if (!user) return { screen: screen.chooseAgreement(title, []) };
   const list = await myAgreements(user.id);
-  if (list.length === 0 || rest[0] === undefined) return { screen: screen.chooseAgreement(title, list, ctx.wrongKey) };
-  const picked = list[Number(rest[0]) - 1];
-  if (!picked) return { screen: screen.notOnList() };
+  if (list.length === 0 || rest[0] === undefined) {
+    return { screen: screen.chooseAgreement(title, list.slice(0, PAGE), ctx.wrongKey) };
+  }
+  // Not only among the three shown: newer ones may have pushed it off the page.
+  const code = toCode(rest[0]);
+  const picked = list.find((a) => a.short_code === code);
+  if (!picked) return { screen: screen.notOnList(code) };
   return { user, agreement: picked };
 }
 

@@ -47,6 +47,9 @@ describe('USSD flows', () => {
     return { reply, sessionId, screens: presses.length + 1 };
   }
 
+  /** What a worker types to pick a job from a list: its code without the J. */
+  const digits = (shortCode: string) => shortCode.slice(1);
+
   async function poster() {
     const p = await withTransaction((tx) => makeUser(tx, { role: 'poster' }));
     const { access_token } = await identity.issueTokens(p.id, 'poster');
@@ -67,11 +70,11 @@ describe('USSD flows', () => {
     const phone = newPhone();
 
     const browse = await dial(phone, ['1', '1']);
-    expect(browse.reply).toContain(job.short_code);
+    expect(browse.reply).toContain(`${digits(job.short_code)}. Weekend waiter`);
     // Viewing created nothing.
     expect(await withTransaction((tx) => identity.getUserByPhone(tx, phone))).toBeNull();
 
-    const s = await dial(phone, ['1', '1', '1', '1']);
+    const s = await dial(phone, ['1', '1', digits(job.short_code), '1']);
     expect(s.screens).toBeLessThanOrEqual(5);
     expect(s.reply).toMatch(/^END Applied to J\d+/);
 
@@ -87,6 +90,9 @@ describe('USSD flows', () => {
     const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
     const phone = newPhone();
 
+    for (const typed of [digits(job.short_code), job.short_code.toLowerCase()]) {
+      expect((await dial(phone, [typed])).reply).toContain(job.short_code);
+    }
     const first = await dial(phone, [job.short_code, '1']);
     expect(first.reply).toContain(`Applied to ${job.short_code}`);
     // Same session, same final press, sent again.
@@ -137,7 +143,7 @@ describe('USSD flows', () => {
       .set('Idempotency-Key', crypto.randomUUID())
       .send({ declaration: 'marked_paid' });
 
-    const s = await dial(phone, ['3', '1', '1', '2']);
+    const s = await dial(phone, ['3', digits(job.short_code), '1', '2']);
     expect(s.screens).toBeLessThanOrEqual(5);
     expect(s.reply).toMatch(/WERK will review/);
 
@@ -158,7 +164,7 @@ describe('USSD flows', () => {
       .set({ Authorization: `Bearer ${p.token}` })
       .set('Idempotency-Key', crypto.randomUUID());
 
-    const s = await dial(phone, ['4', '1', '3']);
+    const s = await dial(phone, ['4', digits(job.short_code), '3']);
     expect(s.reply).toMatch(/^END Report sent/);
     const r = await getPool().query(`SELECT type FROM reports`);
     expect(r.rows).toEqual([{ type: 'unsafe' }]);
@@ -232,7 +238,7 @@ describe('USSD flows', () => {
     expect(page1.reply).toMatch(/9\. More/);
     const page2 = await dial(phone, ['1', '5', '9']);
     expect(page2.reply).not.toMatch(/9\. More/);
-    expect(page2.reply.split('\n').filter((l) => /^(CON )?\d\. J/.test(l))).toHaveLength(2);
+    expect(page2.reply.split('\n').filter((l) => /^\d{4}\. /.test(l))).toHaveLength(2);
   });
 
   // The aggregator resends every key pressed so far, so a wrong key stays in
@@ -267,7 +273,7 @@ describe('USSD flows', () => {
     it('still applies once, to the job picked, with a wrong key on every screen', async () => {
       const p = await poster();
       const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
-      const s = await dial(newPhone(), ['7', '1', '8', '1', '5', '1', '6', '1']);
+      const s = await dial(newPhone(), ['7', '1', '8', '1', '5', digits(job.short_code), '6', '1']);
       expect(s.reply).toContain(`Applied to ${job.short_code}`);
       const { rows } = await getPool().query('SELECT job_id FROM applications');
       expect(rows).toEqual([{ job_id: job.id }]);
@@ -278,16 +284,16 @@ describe('USSD flows', () => {
     });
 
     it('records done and paid once each', async () => {
-      const { phone } = await hired();
-      const s = await dial(phone, ['3', '8', '1', '7', '1', '5', '1']);
+      const { phone, job } = await hired();
+      const s = await dial(phone, ['3', '8', digits(job.short_code), '7', '1', '5', '1']);
       expect(s.reply).toMatch(/Payment confirmed/);
       const { rows } = await getPool().query('SELECT count(*)::int AS n FROM payment_events');
       expect(rows[0].n).toBe(1);
     });
 
     it('sends the report that was picked', async () => {
-      const { phone } = await hired();
-      expect((await dial(phone, ['4', '9', '1', '7', '3'])).reply).toMatch(/^END Report sent/);
+      const { phone, job } = await hired();
+      expect((await dial(phone, ['4', '9', digits(job.short_code), '7', '3'])).reply).toMatch(/^END Report sent/);
       expect((await getPool().query('SELECT type FROM reports')).rows).toEqual([{ type: 'unsafe' }]);
     });
 
@@ -301,26 +307,157 @@ describe('USSD flows', () => {
       expect((await dial(phone, ['5', '7', '1'])).reply).toMatch(/account is active/);
     });
 
-    // A number that fits the menu but has nothing behind it (job 3 of 1, More
-    // on the last page) is kept in the path: whether it exists depends on the
+    /** A well-formed code that is not this job's. */
+    const otherThan = (shortCode: string) => (shortCode === 'J9999' ? '9998' : '9999');
+
+    // A number that fits the menu but has nothing behind it (a mistyped code,
+    // More on the last page) is kept in the path: whether it exists depends on the
     // database, and skipping it could turn a later Apply into another job's.
     it('a number with no job behind it never applies to another job, and 0 returns to the list', async () => {
       const p = await poster();
       const job = await withTransaction((tx) => makeJob(tx, { posterId: p.id }));
       const phone = newPhone();
-      for (const miss of ['3', '9']) {
+      for (const miss of [otherThan(job.short_code), '9']) {
         expect((await dial(phone, ['1', '1', miss])).reply).toMatch(/^CON [\s\S]*0\. Back/);
         expect((await dial(phone, ['1', '1', miss, '1', '1'])).reply).toMatch(/^CON /);
-        expect((await dial(phone, ['1', '1', miss, '0'])).reply).toContain(job.short_code);
+        expect((await dial(phone, ['1', '1', miss, '0'])).reply).toContain(digits(job.short_code));
       }
       expect((await getPool().query('SELECT count(*)::int AS n FROM applications')).rows[0].n).toBe(0);
     });
 
     it('a number with no agreement behind it confirms nothing', async () => {
       const { phone, job } = await hired();
-      expect((await dial(phone, ['3', '3', '1', '1'])).reply).toMatch(/^CON [\s\S]*0\. Back/);
-      expect((await dial(phone, ['3', '3', '0'])).reply).toContain(job.short_code);
+      expect((await dial(phone, ['3', otherThan(job.short_code), '1', '1'])).reply).toMatch(/^CON [\s\S]*0\. Back/);
+      expect((await dial(phone, ['3', otherThan(job.short_code), '0'])).reply).toContain(digits(job.short_code));
       expect((await getPool().query('SELECT worker_confirmed_at FROM completions WHERE worker_confirmed_at IS NOT NULL')).rows).toEqual([]);
+    });
+  });
+
+  // The path is replayed on every press, so a choice must name the job itself.
+  // A list position would mean another job once the list has changed.
+  describe('when a list changes between two presses', () => {
+    /** One key press: the whole path so far, in one session. */
+    async function press(phone: string, sessionId: string, keys: string[]) {
+      const res = await request(app)
+        .post('/v1/ussd/callback')
+        .query({ key: 'dev-ussd-key' })
+        .type('form')
+        .send({ sessionId, serviceCode: '*384*123#', phoneNumber: phone, text: keys.join('*') });
+      expect(res.status).toBe(200);
+      expect(res.text.length).toBeLessThanOrEqual(160);
+      return res.text;
+    }
+
+    /** The key a list offers for this job, read off the screen as a worker would. */
+    function keyOnScreen(list: string, shortCode: string): string {
+      const line = list.replace(/^CON /, '').split('\n').find((l) => l.includes(digits(shortCode)));
+      const key = line?.match(/^(\d+)\. /)?.[1];
+      if (!key) throw new Error(`${shortCode} is not offered on: ${list}`);
+      return key;
+    }
+
+    /** A job starting `days` from now: lists sort by start time. */
+    async function jobStartingIn(posterId: string, days: number) {
+      const job = await withTransaction((tx) => makeJob(tx, { posterId }));
+      await getPool().query('UPDATE jobs SET starts_at = $2 WHERE id = $1', [job.id, new Date(Date.now() + days * 86_400_000)]);
+      return job;
+    }
+
+    const appliedTo = async () => (await getPool().query('SELECT job_id FROM applications')).rows.map((r) => r.job_id);
+
+    /** A worker looking at job A's screen, one press from applying. */
+    async function lookingAtA() {
+      const p = await poster();
+      const a = await jobStartingIn(p.id, 2);
+      const b = await jobStartingIn(p.id, 3);
+      const phone = newPhone();
+      const sessionId = crypto.randomUUID();
+      const keys = ['1', '5', keyOnScreen(await press(phone, sessionId, ['1', '5']), a.short_code)];
+      expect(await press(phone, sessionId, keys)).toContain(a.short_code);
+      return { p, a, b, phone, sessionId, keys };
+    }
+
+    it('Apply never goes to another job when the one shown fills', async () => {
+      const { a, phone, sessionId, keys } = await lookingAtA();
+      await getPool().query(`UPDATE jobs SET status = 'filled' WHERE id = $1`, [a.id]);
+      const reply = await press(phone, sessionId, [...keys, '1']);
+      expect(await appliedTo()).toEqual([]);
+      expect(reply).not.toMatch(/Applied/);
+      expect(reply).toContain(a.short_code);
+      // 0 leaves the filled job, then returns to the list without it.
+      expect(await press(phone, sessionId, [...keys, '1', '0', '0'])).not.toContain(digits(a.short_code));
+    });
+
+    it('Apply goes nowhere once the job shown has started', async () => {
+      const { a, phone, sessionId, keys } = await lookingAtA();
+      await getPool().query(`UPDATE jobs SET starts_at = now() - interval '1 minute' WHERE id = $1`, [a.id]);
+      const reply = await press(phone, sessionId, [...keys, '1']);
+      expect(await appliedTo()).toEqual([]);
+      expect(reply).toContain(`${a.short_code} is not on the list now`);
+    });
+
+    it('Apply still goes to the job shown when an earlier one is posted, and a retry adds nothing', async () => {
+      const { p, a, phone, sessionId, keys } = await lookingAtA();
+      await jobStartingIn(p.id, 1);
+      const reply = await press(phone, sessionId, [...keys, '1']);
+      expect(reply).toContain(`Applied to ${a.short_code}`);
+      await jobStartingIn(p.id, 0.5);
+      expect(await press(phone, sessionId, [...keys, '1'])).toBe(reply);
+      expect(await appliedTo()).toEqual([a.id]);
+    });
+
+    it('Details by SMS are those of the job shown', async () => {
+      const { p, a, phone, sessionId, keys } = await lookingAtA();
+      await jobStartingIn(p.id, 1);
+      await press(phone, sessionId, [...keys, '2']);
+      const sms = providers.sms.sent.filter((m) => m.to === phone);
+      expect(sms).toHaveLength(1);
+      expect(sms[0]!.body).toContain(a.short_code);
+    });
+
+    /** Apply and get accepted, for a job starting in `days`. */
+    async function hire(p: Awaited<ReturnType<typeof poster>>, phone: string, days: number) {
+      const job = await jobStartingIn(p.id, days);
+      await dial(phone, [job.short_code, '1']);
+      const appId = (await getPool().query('SELECT id FROM applications WHERE job_id = $1', [job.id])).rows[0].id;
+      const res = await request(app)
+        .post(`/v1/applications/${appId}/accept`)
+        .set({ Authorization: `Bearer ${p.token}` })
+        .set('Idempotency-Key', crypto.randomUUID());
+      expect(res.status).toBe(201);
+      return { ...job, agreementId: res.body.id as string };
+    }
+
+    it('Confirm done and paid stay on the job picked, even once newer ones push it off the list', async () => {
+      const p = await poster();
+      const phone = newPhone();
+      const a = await hire(p, phone, 1);
+      const sessionId = crypto.randomUUID();
+      const keys = ['3', keyOnScreen(await press(phone, sessionId, ['3']), a.short_code)];
+      expect(await press(phone, sessionId, keys)).toContain(a.short_code);
+
+      await hire(p, phone, 2);
+      expect(await press(phone, sessionId, [...keys, '1'])).toContain(`${a.short_code} is marked done`);
+      await hire(p, phone, 3);
+      await hire(p, phone, 4);
+      expect(await press(phone, sessionId, [...keys, '1', '1'])).toMatch(/Payment confirmed/);
+
+      const done = await getPool().query('SELECT agreement_id FROM completions WHERE worker_confirmed_at IS NOT NULL');
+      expect(done.rows).toEqual([{ agreement_id: a.agreementId }]);
+      const paid = await getPool().query('SELECT agreement_id FROM payment_events');
+      expect(paid.rows).toEqual([{ agreement_id: a.agreementId }]);
+    });
+
+    it('a report is about the job picked', async () => {
+      const p = await poster();
+      const phone = newPhone();
+      const a = await hire(p, phone, 1);
+      const sessionId = crypto.randomUUID();
+      const keys = ['4', keyOnScreen(await press(phone, sessionId, ['4']), a.short_code)];
+      await press(phone, sessionId, keys);
+      await hire(p, phone, 2);
+      expect(await press(phone, sessionId, [...keys, '3'])).toContain(`Report sent for ${a.short_code}`);
+      expect((await getPool().query('SELECT agreement_id FROM reports')).rows).toEqual([{ agreement_id: a.agreementId }]);
     });
   });
 });

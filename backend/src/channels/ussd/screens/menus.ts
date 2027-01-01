@@ -7,9 +7,10 @@ import { con, end, ghs, when, whenFull, clip, squeeze } from './format.ts';
  * `__tests__/screens.test.ts` and by the ussd-length hook.
  *
  * One look for all of them: what this is, then one option per line as
- * "1. Label", with "0. Back" last. A `wrongKey` screen is the same screen again
- * with a line on top. SMS reminders say "option 3" and "choose 5", so the main
- * menu keeps its numbers.
+ * "1. Label", with "0. Back" last. Jobs are numbered by their code ("4821. Waiter"
+ * for J4821), because a position in a list can mean another job a moment later.
+ * A `wrongKey` screen is the same screen again with a line on top. SMS reminders
+ * say "option 3" and "choose 5", so the main menu keeps its numbers.
  */
 
 export type JobLine = { short_code: string; title: string; pay_amount_pesewas: number | string; pay_unit: string; starts_at: Date | string };
@@ -17,6 +18,9 @@ export type JobView = JobLine & { area: string; landmark: string | null; duratio
 export type AgreementLine = { short_code: string; job_title: string; starts_at: Date | string };
 
 const oops = (wrongKey: boolean) => (wrongKey ? 'Wrong key. Try again.\n' : '');
+
+/** The key that picks a job from a list: the digits of its code. */
+const jobKey = (shortCode: string) => shortCode.replace(/^J/, '');
 
 // ── main ──
 export const main = (wrongKey = false) =>
@@ -51,14 +55,14 @@ export function jobList(jobs: JobLine[], hasMore: boolean, wrongKey = false) {
   if (jobs.length === 0) return end('No open jobs there right now.\nDial again later or try another area.');
   return con(
     squeeze(jobs.map((j) => j.title), (titles) => {
-      const rows = jobs.map((j, i) => `${i + 1}. ${j.short_code} ${titles[i]}\n${weekday(j.starts_at)}, ${pay(j)}`);
-      return `${oops(wrongKey)}${rows.join('\n')}\n${hasMore ? '9. More\n' : ''}0. Back`;
+      const rows = jobs.map((j, i) => `${jobKey(j.short_code)}. ${titles[i]}\n${weekday(j.starts_at)}, ${pay(j)}`);
+      return `${wrongKey ? 'Wrong key. ' : ''}Type the job number:\n${rows.join('\n')}\n${hasMore ? '9. More\n' : ''}0. Back`;
     }),
   );
 }
 
-/** A number the list could have, but doesn't today. */
-export const notOnList = () => con('That number is not on the list.\n0. Back');
+/** A code with no open job (or agreement) behind it, or a page past the end. */
+export const notOnList = (what = 'That number') => con(`${what} is not on the list now.\n0. Back`);
 
 export function job(j: JobView, wrongKey = false) {
   const left = `${j.slots_remaining} ${j.slots_remaining === 1 ? 'place' : 'places'} left`;
@@ -98,7 +102,7 @@ export function chooseAgreement(title: string, rows: AgreementLine[], wrongKey =
   if (rows.length === 0) return end('You have no accepted jobs yet.\nDial again and choose 1 to find work.');
   return con(
     squeeze(rows.map((a) => a.job_title), (titles) =>
-      `${oops(wrongKey)}${title}\n${rows.map((a, i) => `${i + 1}. ${a.short_code} ${titles[i]}, ${weekday(a.starts_at)}`).join('\n')}\n0. Back`,
+      `${oops(wrongKey)}${title}\n${rows.map((a, i) => `${jobKey(a.short_code)}. ${titles[i]}, ${weekday(a.starts_at)}`).join('\n')}\n0. Back`,
     ),
   );
 }

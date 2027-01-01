@@ -183,15 +183,21 @@ own tables and later matches are not lost behind a page of nonmatching rows.
 4. **No session store.** Africa's Talking resends the whole input path (`1*1*2`) on every key press, so the path
    *is* the session; the handler replays it deterministically. Writes run under an idempotency key derived from
    (sessionId, path), so an aggregator retry never applies twice. (This replaced the earlier Redis plan: it removed
-   a moving part and a callback can land on any server.) USSD sessions time out quickly, so every flow is **≤ 5 screens**.
+   a moving part and a callback can land on any server.)
+   Because the lists are looked up again on every press, a choice from a list is the **job's code, never its
+   position**: a position would silently become another job when one fills, starts or is posted.
+   USSD sessions time out quickly, so every flow is **≤ 5 screens**.
 
 ### Rules
 - Each screen must stay **within roughly 160 characters**. Number every option.
 - No free-text entry except short numbers/codes.
+- Jobs in a list are numbered by the digits of their code (`4821.` for J4821), which any keypad can type; `J4821` works too.
 - SMS reminders say "option 3" and "choose 5": the main menu keeps its numbers.
 - **Wrong keys:** a key the screen didn't offer shows the same screen again under "Wrong key. Try again.", and the
-  handler skips it from then on (the aggregator keeps resending it). A list number with no job behind it is not
-  skipped, because that depends on the database: it shows "That number is not on the list", and 0 goes back.
+  handler skips it from then on (the aggregator keeps resending it). In the job list the line is "Wrong key. Type the
+  job number:". A job number with no open job behind it is not skipped, because that depends on the database: it
+  shows "J4821 is not on the list now.", and 0 goes back. The same goes for a job that
+  fills or starts before Apply is pressed.
 - Long titles and places are shortened to fit, never the options.
 - Show the **job short code** (e.g. J4821) so users can refer to it by SMS or to an agent.
 - Send details that don't fit **by SMS** ("Details sent by SMS").
@@ -213,7 +219,8 @@ Or type a job code, like J4821   → straight to the job screen (3 screens to ap
 1 → Where do you want to work?  1. Adum 2. KNUST/Ayeduase 3. Suame 4. Kejetia 5. Any area
     (the "type" step was dropped: with it, apply took 6 screens)
   → List (3 per page, two lines each):
-      1. J4821 Waiter for a wedding
+      Type the job number:
+      4821. Waiter for a wedding
       Sat, GHS80/shift
       …
       9. More
@@ -223,9 +230,9 @@ Or type a job code, like J4821   → straight to the job screen (3 screens to ap
   → END "Applied to J4821. We will SMS you when the poster replies."
 
 2 → END: last 3 applications: Applied, Accepted, Not selected or Withdrawn
-3 → Which job did you finish? (3) → Did you finish the work? 1. Yes, done 2. Not done
+3 → Which job did you finish? (3, by job number) → Did you finish the work? 1. Yes, done 2. Not done
   → Then: "Were you paid?" 1. Yes 2. No  (No + poster had marked paid → a not_paid report opens itself)
-4 → Which job has the problem? (3) → 1. Poster did not come 2. I was not paid 3. I felt unsafe 4. Something else → END
+4 → Which job has the problem? (3, by job number) → 1. Poster did not come 2. I was not paid 3. I felt unsafe 4. Something else → END
 5 → Account summary; or, for an agent-registered number, confirm/decline; or, with no name yet, enter name
 ```
 
@@ -345,7 +352,7 @@ werk/
 ## 15. Testing plan
 
 - **API**: unit tests for the state machine + integration tests for accept-with-slot-limit and idempotent sync
-- **USSD**: scripted tests that post `text` sequences ("1*2*3*1") to `/ussd/callback`
+- **USSD**: scripted tests that post `text` sequences ("1*2*4821*1") to `/ussd/callback`
 - **Offline**: toggle airplane mode → apply → reconnect → assert exactly one application server-side
 - **Low-end**: run Android on an emulator with ~2 GB RAM and a throttled network (2G/EDGE profile)
 
